@@ -1,0 +1,29 @@
+# Build outputs & .NET artifacts
+bin/
+obj/
+release/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+.vs/
+TestResults/
+*.nupkg
+*.snupkg
+
+# Portable runtime data (never commit downloaded customer/third-party binaries or logs)
+Data/Packages/
+Data/Temp/
+Data/Cache/
+Data/Manifests/downloaded-library.json
+Logs/
+History/
+Reports/
+Settings/settings.json
+PortableApps/
+
+# OS & editor files
+Thumbs.db
+Desktop.ini
+.DS_Store
+*.log

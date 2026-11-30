@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>NepiDeploy.Install</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\NepiDeploy.Core\NepiDeploy.Core.csproj" />
+    <ProjectReference Include="..\NepiDeploy.Catalog\NepiDeploy.Catalog.csproj" />
+    <ProjectReference Include="..\NepiDeploy.Hardware\NepiDeploy.Hardware.csproj" />
+  </ItemGroup>
+</Project>

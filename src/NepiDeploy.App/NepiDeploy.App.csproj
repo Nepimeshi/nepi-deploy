@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>NepiDeploy</AssemblyName>
+    <RootNamespace>NepiDeploy.App</RootNamespace>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Version>1.0.0</Version>
+    <Product>Nepi Deploy</Product>
+    <Company>Nepi Deploy Technician Suite</Company>
+    <Description>Portable Offline Software Deployment Manager and PC Technician Toolkit</Description>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\NepiDeploy.Core\NepiDeploy.Core.csproj" />
+    <ProjectReference Include="..\NepiDeploy.Catalog\NepiDeploy.Catalog.csproj" />
+    <ProjectReference Include="..\NepiDeploy.Download\NepiDeploy.Download.csproj" />
+    <ProjectReference Include="..\NepiDeploy.Install\NepiDeploy.Install.csproj" />
+    <ProjectReference Include="..\NepiDeploy.Hardware\NepiDeploy.Hardware.csproj" />
+    <ProjectReference Include="..\NepiDeploy.Reporting\NepiDeploy.Reporting.csproj" />
+  </ItemGroup>
+</Project>
