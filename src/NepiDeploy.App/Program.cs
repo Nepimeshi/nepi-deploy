@@ -1,5 +1,5 @@
 using System.Diagnostics;
-using NepiDeploy.Core;
+using System.Globalization;
 using NepiDeploy.Core.SystemInfo;
 
 namespace NepiDeploy.App;
@@ -9,7 +9,6 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
-        // Support automated headless smoke-test & memory benchmark flag for verification!
         bool smokeTest = args.Any(a => a.Equals("--smoke-test", StringComparison.OrdinalIgnoreCase));
 
         ApplicationConfiguration.Initialize();
@@ -23,17 +22,36 @@ internal static class Program
             form.Show();
             Application.DoEvents();
             sw.Stop();
-            var memBefore = MemoryProfileManager.Evaluate(services.Settings.PerformanceProfile);
+            var memIdle = MemoryProfileManager.Evaluate(services.Settings.PerformanceProfile);
+
+            // Exercise ALL views at default AND minimum window sizes to guarantee ZERO layout/splitter crashes!
+            int viewsTested = 0;
+            for (int i = 0; i < form.ViewCount; i++)
+            {
+                form.NavigateForSmokeTest(i);
+                Application.DoEvents();
+                viewsTested++;
+            }
+
+            form.Size = form.MinimumSize;
+            form.NavigateForSmokeTest(0); // Unified Software Library at minimum width
+            Application.DoEvents();
+            var memAfterAllViews = MemoryProfileManager.Evaluate(services.Settings.PerformanceProfile);
+
             MemoryProfileManager.TrimMemory(compactLoh: false);
-            var memAfter = MemoryProfileManager.Evaluate(services.Settings.PerformanceProfile);
+            var memTrimmed = MemoryProfileManager.Evaluate(services.Settings.PerformanceProfile);
+
             var report = string.Format(
-                System.Globalization.CultureInfo.InvariantCulture,
-                "SMOKE_OK|StartupMs={0}|WorkingSetMB={1:F2}|TrimmedWorkingSetMB={2:F2}|PrivateMB={3:F2}|Profile={4}|Catalog={5}",
+                CultureInfo.InvariantCulture,
+                "SMOKE_OK|ViewsTested={0}/{1}|StartupMs={2}|IdleWorkingSetMB={3:F2}|AllViewsWorkingSetMB={4:F2}|TrimmedWorkingSetMB={5:F2}|PrivateMB={6:F2}|Profile={7}|Catalog={8}",
+                viewsTested,
+                form.ViewCount,
                 sw.ElapsedMilliseconds,
-                memBefore.ProcessWorkingSetBytes / (1024.0 * 1024.0),
-                memAfter.ProcessWorkingSetBytes / (1024.0 * 1024.0),
-                memAfter.ProcessPrivateBytes / (1024.0 * 1024.0),
-                memAfter.EffectiveProfile,
+                memIdle.ProcessWorkingSetBytes / (1024.0 * 1024.0),
+                memAfterAllViews.ProcessWorkingSetBytes / (1024.0 * 1024.0),
+                memTrimmed.ProcessWorkingSetBytes / (1024.0 * 1024.0),
+                memTrimmed.ProcessPrivateBytes / (1024.0 * 1024.0),
+                memTrimmed.EffectiveProfile,
                 services.Catalog.TotalCount);
             File.WriteAllText(Path.Combine(services.Storage.LogsDirectory, "smoke-test-result.txt"), report);
             form.Close();

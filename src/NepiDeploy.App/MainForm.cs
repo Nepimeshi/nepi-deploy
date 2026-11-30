@@ -1,3 +1,4 @@
+using System.Drawing.Drawing2D;
 using NepiDeploy.App.Theme;
 using NepiDeploy.App.Views;
 using NepiDeploy.Core;
@@ -11,27 +12,28 @@ public sealed class MainForm : Form
 
     private readonly AppServices _svc;
     private ThemePalette _palette;
-    private readonly Panel _sidebar = new();
+
+    private readonly ModernTopBar _topBar;
+    private readonly FlowLayoutPanel _tabStrip = new();
     private readonly Panel _contentHost = new();
     private readonly StatusStrip _statusBar = new();
-    private readonly ToolStripStatusLabel _statusMode = new();
+    private readonly ToolStripStatusLabel _statusNet = new();
     private readonly ToolStripStatusLabel _statusDrive = new();
     private readonly ToolStripStatusLabel _statusRam = new();
-    private readonly List<Button> _navButtons = new();
-    private readonly Control?[] _views = new Control?[10];
+
+    private readonly List<Button> _tabButtons = new();
+    private readonly Control?[] _views = new Control?[8];
     private int _activeIndex = -1;
 
-    private static readonly string[] NavTitles =
+    private static readonly string[] TabTitles =
     {
-        "Dashboard",
-        "Software Catalog",
-        "Downloads",
-        "Installation Queue",
-        "Driver Manager",
-        "Hardware Information",
-        "Diagnostics & Benchmarks",
-        "Installed History",
-        "Storage Manager",
+        "Library",
+        "Install Queue",
+        "Drivers",
+        "Hardware",
+        "Diagnostics",
+        "History",
+        "Storage",
         "Settings"
     };
 
@@ -40,7 +42,6 @@ public sealed class MainForm : Form
         _svc = svc;
         _palette = ThemePalette.For(svc.Settings.Theme);
 
-        // Apply Low-Memory / Balanced concurrency on startup if Auto
         var memProfile = MemoryProfileManager.Evaluate(svc.Settings.PerformanceProfile);
         if (svc.Settings.PerformanceProfile == PerformanceProfile.Auto)
         {
@@ -48,11 +49,14 @@ public sealed class MainForm : Form
             svc.Downloads.UpdateConcurrency(svc.Settings.MaxConcurrentDownloads);
         }
 
-        Text = "Nepi Deploy — Portable Offline Technician Deployment Suite";
-        MinimumSize = new Size(1060, 680);
-        Size = new Size(1280, 780);
+        Text = "Nepi Deploy — Technician Software Library";
+        MinimumSize = new Size(920, 680);
+        Size = new Size(1060, 840);
         StartPosition = FormStartPosition.CenterScreen;
-        Font = new Font("Segoe UI", 9.5f);
+        Font = new Font("Segoe UI", 9.2f);
+
+        _topBar = new ModernTopBar(_palette) { Dock = DockStyle.Top, Height = 64 };
+        _topBar.SupportClicked += (_, _) => { using var dlg = new Dialogs.SupportDialog(_palette); dlg.ShowDialog(this); };
 
         BuildLayout();
         ApplyGlobalTheme();
@@ -60,16 +64,15 @@ public sealed class MainForm : Form
 
         Shown += (_, _) =>
         {
-            // Trim single-file startup mapping pages so idle working set stays well under 80 MB!
             MemoryProfileManager.TrimMemory();
             UpdateStatusBar();
+            _ = _svc.RefreshInstalledStatusScanAsync();
         };
 
         Resize += (_, _) =>
         {
             if (WindowState == FormWindowState.Minimized)
             {
-                // Release working set aggressively when minimized (< 70 MB target!)
                 MemoryProfileManager.TrimMemory();
                 UpdateStatusBar();
             }
@@ -82,7 +85,7 @@ public sealed class MainForm : Form
                 {
                     UpdateStatusBar();
                     if (!snap.IsDriveAvailable)
-                        MessageBox.Show(this, $"External portable drive disconnected ({snap.BaseDirectory}). Reconnect the drive to resume offline deployment.", "Drive Disconnected", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        MessageBox.Show(this, $"Portable storage drive disconnected ({snap.BaseDirectory}). Reconnect your USB/external drive to continue.", "Drive Disconnected", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     else if (_activeIndex >= 0 && _views[_activeIndex] is IRefreshableView rv)
                         rv.RefreshView();
                 });
@@ -92,7 +95,6 @@ public sealed class MainForm : Form
     protected override void WndProc(ref Message m)
     {
         base.WndProc(ref m);
-        // Event-driven USB / External HDD connect & disconnect detection (ZERO polling CPU!)
         if (m.Msg == WM_DEVICECHANGE)
         {
             _svc.Storage.GetHealthSnapshot(_svc.Settings.MinimumFreeSpaceMbWarning);
@@ -100,88 +102,51 @@ public sealed class MainForm : Form
         }
     }
 
+    public int ViewCount => _views.Length;
+    public void NavigateForSmokeTest(int index) => NavigateTo(index);
+
     private void BuildLayout()
     {
-        _sidebar.Dock = DockStyle.Left;
-        _sidebar.Width = 220;
-        _sidebar.Padding = new Padding(10, 14, 10, 12);
+        // Sleek horizontal pill tab bar directly under the brand header
+        _tabStrip.Dock = DockStyle.Top;
+        _tabStrip.AutoSize = true;
+        _tabStrip.WrapContents = true;
+        _tabStrip.Padding = new Padding(24, 0, 24, 6);
 
-        var brand = new Label
+        for (int i = 0; i < TabTitles.Length; i++)
         {
-            Text = "NEPI DEPLOY",
-            Font = new Font("Segoe UI", 13.5f, FontStyle.Bold),
-            Dock = DockStyle.Top,
-            Height = 28,
-            Padding = new Padding(8, 0, 0, 0)
-        };
-        var subBrand = new Label
-        {
-            Text = "Portable Technician Toolkit",
-            Font = new Font("Segoe UI", 8.5f),
-            Dock = DockStyle.Top,
-            Height = 24,
-            Padding = new Padding(8, 0, 0, 6),
-            Tag = "secondary"
-        };
-
-        var navPanel = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            FlowDirection = FlowDirection.TopDown,
-            WrapContents = false,
-            Padding = new Padding(0, 8, 0, 0)
-        };
-
-        for (int i = 0; i < NavTitles.Length; i++)
-        {
-            int index = i;
+            int idx = i;
             var btn = new Button
             {
-                Text = "  " + NavTitles[i],
-                Width = 198,
-                Height = 36,
+                Text = TabTitles[i],
+                UseMnemonic = false,
                 FlatStyle = FlatStyle.Flat,
-                TextAlign = ContentAlignment.MiddleLeft,
+                AutoSize = true,
+                Height = 30,
+                Padding = new Padding(12, 0, 12, 0),
+                Margin = new Padding(0, 0, 6, 4),
                 Cursor = Cursors.Hand,
-                Font = new Font("Segoe UI", 9.5f),
-                Margin = new Padding(0, 2, 0, 2)
+                Font = new Font("Segoe UI", 8.8f, FontStyle.Bold)
             };
-            btn.FlatAppearance.BorderSize = 0;
-            btn.Click += (_, _) => NavigateTo(index);
-            _navButtons.Add(btn);
-            navPanel.Controls.Add(btn);
+            btn.FlatAppearance.BorderSize = 1;
+            btn.Click += (_, _) => NavigateTo(idx);
+            _tabButtons.Add(btn);
+            _tabStrip.Controls.Add(btn);
         }
-
-        var btnSupport = new Button
-        {
-            Text = "  Support Project",
-            Dock = DockStyle.Bottom,
-            Height = 34,
-            FlatStyle = FlatStyle.Flat,
-            TextAlign = ContentAlignment.MiddleLeft,
-            Cursor = Cursors.Hand,
-            Font = new Font("Segoe UI", 9f, FontStyle.Bold),
-            Tag = "support"
-        };
-        btnSupport.FlatAppearance.BorderSize = 1;
-        btnSupport.Click += (_, _) => { using var dlg = new Dialogs.SupportDialog(_palette); dlg.ShowDialog(this); };
-
-        _sidebar.Controls.Add(navPanel);
-        _sidebar.Controls.Add(btnSupport);
-        _sidebar.Controls.Add(subBrand);
-        _sidebar.Controls.Add(brand);
 
         _contentHost.Dock = DockStyle.Fill;
 
         _statusBar.SizingGrip = false;
-        _statusMode.BorderSides = ToolStripStatusLabelBorderSides.Right;
+        _statusNet.BorderSides = ToolStripStatusLabelBorderSides.Right;
         _statusDrive.Spring = true;
         _statusDrive.TextAlign = ContentAlignment.MiddleLeft;
         _statusRam.BorderSides = ToolStripStatusLabelBorderSides.Left;
-        _statusBar.Items.AddRange(new ToolStripItem[] { _statusMode, _statusDrive, _statusRam });
+        _statusBar.Items.AddRange(new ToolStripItem[] { _statusNet, _statusDrive, _statusRam });
 
+        // WinForms dock order: Fill added first, then Top controls in reverse bottom-to-top
         Controls.Add(_contentHost);
-        Controls.Add(_sidebar);
+        Controls.Add(_tabStrip);
+        Controls.Add(_topBar);
         Controls.Add(_statusBar);
     }
 
@@ -189,7 +154,6 @@ public sealed class MainForm : Form
     {
         if (index < 0 || index >= _views.Length) return;
 
-        // Dispose inactive heavy view controls in Low-Memory (<=4GB) mode to keep RAM ultra-low
         var mem = MemoryProfileManager.Evaluate(_svc.Settings.PerformanceProfile);
         if (mem.AggressiveResourceCleanup && _activeIndex >= 0 && _activeIndex != index && _activeIndex != 0)
         {
@@ -214,35 +178,22 @@ public sealed class MainForm : Form
 
         if (view is IRefreshableView rv) rv.RefreshView();
 
-        UpdateNavHighlight();
+        UpdateTabStyles();
         UpdateStatusBar();
     }
 
     private Control CreateView(int index) => index switch
     {
-        0 => new DashboardView(_svc, _palette, NavigateTo, ToggleOperatingMode),
-        1 => new CatalogView(_svc, _palette),
-        2 => new DownloadsView(_svc, _palette),
-        3 => new InstallQueueView(_svc, _palette),
-        4 => new DriverManagerView(_svc, _palette),
-        5 => new HardwareInfoView(_svc, _palette),
-        6 => new DiagnosticsBenchmarksView(_svc, _palette),
-        7 => new HistoryView(_svc, _palette),
-        8 => new StorageManagerView(_svc, _palette),
-        9 => new SettingsView(_svc, _palette, ApplyGlobalTheme),
-        _ => new DashboardView(_svc, _palette, NavigateTo, ToggleOperatingMode)
+        0 => new UnifiedLibraryView(_svc, _palette, NavigateTo),
+        1 => new InstallQueueView(_svc, _palette),
+        2 => new DriverManagerView(_svc, _palette),
+        3 => new HardwareInfoView(_svc, _palette),
+        4 => new DiagnosticsBenchmarksView(_svc, _palette),
+        5 => new HistoryView(_svc, _palette),
+        6 => new StorageManagerView(_svc, _palette),
+        7 => new SettingsView(_svc, _palette, ApplyGlobalTheme),
+        _ => new UnifiedLibraryView(_svc, _palette, NavigateTo)
     };
-
-    private void ToggleOperatingMode()
-    {
-        _svc.Settings.Mode = _svc.Settings.Mode == OperatingMode.PrepareAndDownload
-            ? OperatingMode.OfflineTechnician
-            : OperatingMode.PrepareAndDownload;
-        _svc.SaveSettings();
-        _svc.Logger.Info("Mode", $"Switched operating mode to {_svc.Settings.Mode}");
-        UpdateStatusBar();
-        if (_activeIndex >= 0 && _views[_activeIndex] is IRefreshableView rv) rv.RefreshView();
-    }
 
     private void ApplyGlobalTheme()
     {
@@ -251,58 +202,114 @@ public sealed class MainForm : Form
 
         BackColor = _palette.WindowBg;
         ForeColor = _palette.TextPrimary;
-        _sidebar.BackColor = _palette.SidebarBg;
+        _tabStrip.BackColor = _palette.WindowBg;
         _contentHost.BackColor = _palette.WindowBg;
         _statusBar.BackColor = _palette.SidebarBg;
         _statusBar.ForeColor = _palette.TextSecondary;
-
-        foreach (Control c in _sidebar.Controls)
-        {
-            if (c is Label lbl)
-                lbl.ForeColor = Equals(lbl.Tag, "secondary") ? _palette.TextSecondary : _palette.TextPrimary;
-            else if (c is Button btn && Equals(btn.Tag, "support"))
-            {
-                btn.BackColor = _palette.SurfaceBg;
-                btn.ForeColor = _palette.Accent;
-                btn.FlatAppearance.BorderColor = _palette.Border;
-                btn.FlatAppearance.MouseOverBackColor = _palette.NavActiveBg;
-            }
-        }
+        _topBar.ApplyTheme(_palette);
 
         foreach (var v in _views)
-        {
             if (v is IRefreshableView rv) rv.ApplyTheme(_palette);
-        }
 
-        UpdateNavHighlight();
+        UpdateTabStyles();
         UpdateStatusBar();
     }
 
-    private void UpdateNavHighlight()
+    private void UpdateTabStyles()
     {
-        for (int i = 0; i < _navButtons.Count; i++)
+        for (int i = 0; i < _tabButtons.Count; i++)
         {
-            var b = _navButtons[i];
             bool active = i == _activeIndex;
-            b.BackColor = active ? _palette.NavActiveBg : _palette.SidebarBg;
-            b.ForeColor = active ? _palette.Accent : _palette.TextPrimary;
-            b.Font = new Font("Segoe UI", 9.5f, active ? FontStyle.Bold : FontStyle.Regular);
-            b.FlatAppearance.MouseOverBackColor = _palette.NavActiveBg;
+            var b = _tabButtons[i];
+            b.BackColor = active ? _palette.MintSoftBg : _palette.SurfaceBg;
+            b.ForeColor = active ? _palette.Mint : _palette.TextSecondary;
+            b.FlatAppearance.BorderColor = active ? _palette.Mint : _palette.Border;
+            b.FlatAppearance.MouseOverBackColor = _palette.SurfaceAltBg;
         }
     }
 
     private void UpdateStatusBar()
     {
-        var isOff = _svc.Settings.Mode == OperatingMode.OfflineTechnician;
-        _statusMode.Text = isOff ? " MODE B: OFFLINE TECHNICIAN " : " MODE A: PREPARE & DOWNLOAD ";
-        _statusMode.ForeColor = isOff ? _palette.Success : _palette.Accent;
-
+        bool online = _svc.IsNetworkLikelyAvailable();
         var h = _svc.Storage.GetHealthSnapshot(_svc.Settings.MinimumFreeSpaceMbWarning);
+
+        string drivePill = !h.IsDriveAvailable
+            ? "Drive Disconnected"
+            : h.IsRemovableOrExternal ? $"USB Connected ({h.DriveRoot.TrimEnd('\\')})" : $"Library Connected ({h.DriveRoot.TrimEnd('\\')})";
+        _topBar.UpdateStatus(drivePill, h.IsDriveAvailable);
+
+        _statusNet.Text = online ? " Online " : " Offline (Local USB) ";
+        _statusNet.ForeColor = online ? _palette.Mint : _palette.Warning;
+
         _statusDrive.Text = h.IsDriveAvailable
-            ? $"  Library: {h.BaseDirectory} ({PackageMetadataHelpers.FormatBytes(h.AvailableFreeBytes)} free)"
+            ? $"  {h.BaseDirectory}  •  {PackageMetadataHelpers.FormatBytes(h.AvailableFreeBytes)} free"
             : $"  DRIVE DISCONNECTED: {h.BaseDirectory}";
 
         var mem = MemoryProfileManager.Evaluate(_svc.Settings.PerformanceProfile);
         _statusRam.Text = $" RAM: {PackageMetadataHelpers.FormatBytes(mem.ProcessWorkingSetBytes)} ({mem.EffectiveProfile}) ";
+    }
+}
+
+/// <summary>Custom-painted modern brand header matching the rounded cube tile + "NEPI DEPLOY" + green "USB Connected" pill.</summary>
+internal sealed class ModernTopBar : Control
+{
+    private ThemePalette _p;
+    private string _driveBadgeText = "USB Connected";
+    private bool _driveOk = true;
+    private Rectangle _rcSupport;
+
+    public event EventHandler? SupportClicked;
+
+    public ModernTopBar(ThemePalette p)
+    {
+        _p = p;
+        DoubleBuffered = true;
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+    }
+
+    public void ApplyTheme(ThemePalette p) { _p = p; Invalidate(); }
+
+    public void UpdateStatus(string badgeText, bool driveOk)
+    {
+        _driveBadgeText = badgeText;
+        _driveOk = driveOk;
+        Invalidate();
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.Clear(_p.HeaderBg);
+
+        // Isometric Cube Brand Icon Tile (26, 12, 38x38)
+        NativeUiHelpers.DrawCubeBrandIcon(g, new Rectangle(26, 12, 38, 38), _p.SurfaceAltBg, _p.TextPrimary);
+
+        using var fBrand = new Font("Segoe UI", 12.2f, FontStyle.Bold);
+        using var fSub = new Font("Segoe UI", 8.8f);
+        using var fPill = new Font("Segoe UI", 8.8f, FontStyle.Bold);
+
+        TextRenderer.DrawText(g, "NEPI DEPLOY", fBrand, new Point(76, 11), _p.TextPrimary, TextFormatFlags.NoPrefix);
+        TextRenderer.DrawText(g, "Technician software library", fSub, new Point(76, 34), _p.TextSecondary, TextFormatFlags.NoPrefix);
+
+        // Right-aligned green "USB Connected" capsule pill + Support pill
+        int rx = Width - 26;
+        int pillW = Math.Max(118, TextRenderer.MeasureText(_driveBadgeText, fPill).Width + 24);
+        var rcUsb = new Rectangle(rx - pillW, 17, pillW, 28);
+        NativeUiHelpers.DrawPill(g, rcUsb, _driveBadgeText, fPill, _driveOk ? _p.MintSoftBg : _p.DangerSoftBg, _driveOk ? _p.Mint : _p.Danger);
+        rx -= pillW + 10;
+
+        _rcSupport = new Rectangle(rx - 86, 17, 86, 28);
+        NativeUiHelpers.DrawPill(g, _rcSupport, "Support", fPill, _p.SurfaceBg, _p.TextSecondary);
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        Cursor = _rcSupport.Contains(e.Location) ? Cursors.Hand : Cursors.Default;
+    }
+
+    protected override void OnMouseClick(MouseEventArgs e)
+    {
+        if (_rcSupport.Contains(e.Location)) SupportClicked?.Invoke(this, EventArgs.Empty);
     }
 }

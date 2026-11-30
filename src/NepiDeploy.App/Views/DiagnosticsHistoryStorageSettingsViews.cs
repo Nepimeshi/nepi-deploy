@@ -12,7 +12,7 @@ public sealed class DiagnosticsBenchmarksView : UserControl, IRefreshableView
     private ThemePalette _palette;
     private readonly ComboBox _cmbSubcat = new();
     private readonly NumericUpDown _numDurationMin = new();
-    private readonly DoubleBufferedListView _lv = new();
+    private readonly DataGridView _grid;
     private readonly Label _lblWarn = new();
 
     public DiagnosticsBenchmarksView(AppServices svc, ThemePalette palette)
@@ -20,19 +20,14 @@ public sealed class DiagnosticsBenchmarksView : UserControl, IRefreshableView
         _svc = svc;
         _palette = palette;
         Dock = DockStyle.Fill;
-        Padding = new Padding(16);
+        Padding = new Padding(18, 12, 18, 14);
 
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4 };
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3 };
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
-        var hdr = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true };
-        hdr.Controls.Add(new Label { Text = "Diagnostics & Benchmarks (Manual Technician Launch)", Font = new Font("Segoe UI", 15f, FontStyle.Bold), AutoSize = true });
-        root.Controls.Add(hdr, 0, 0);
-
-        var bar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(0, 8, 0, 8) };
+        var bar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(0, 0, 0, 10) };
         _cmbSubcat.DropDownStyle = ComboBoxStyle.DropDownList;
         _cmbSubcat.Width = 175;
         _cmbSubcat.Items.AddRange(new object[] { "All Subcategories", "CPU", "GPU", "RAM", "Storage", "Motherboard", "Temperature monitoring", "General stability" });
@@ -42,40 +37,41 @@ public sealed class DiagnosticsBenchmarksView : UserControl, IRefreshableView
         _numDurationMin.Minimum = 1;
         _numDurationMin.Maximum = 120;
         _numDurationMin.Value = 10;
-        _numDurationMin.Width = 60;
+        _numDurationMin.Width = 58;
 
-        var btnLaunch = NativeUiHelpers.CreateStyledButton("Launch Selected Tool / Test", palette, primary: true);
+        var btnLaunch = NativeUiHelpers.CreateStyledButton("Launch Selected Tool / Test", palette, primary: true, height: 32);
         btnLaunch.Click += async (_, _) => await LaunchSelectedAsync();
-
-        var btnDownload = NativeUiHelpers.CreateStyledButton("Download (Mode A)", palette);
+        var btnDownload = NativeUiHelpers.CreateStyledButton("Download Package", palette, height: 32);
         btnDownload.Click += (_, _) => DownloadSelected();
-
-        var btnImport = NativeUiHelpers.CreateStyledButton("Import Local Tool", palette);
+        var btnImport = NativeUiHelpers.CreateStyledButton("Import Local Tool", palette, height: 32);
         btnImport.Click += async (_, _) => await ImportSelectedAsync();
 
-        bar.Controls.AddRange(new Control[]
-        {
-            new Label { Text = "Category:", AutoSize = true, Padding = new Padding(0, 6, 4, 0) },
-            _cmbSubcat,
-            new Label { Text = "Target Duration (min):", AutoSize = true, Padding = new Padding(10, 6, 4, 0) },
-            _numDurationMin,
-            btnLaunch, btnDownload, btnImport
-        });
-        root.Controls.Add(bar, 0, 1);
+        var lCat = NativeUiHelpers.CreateLabel("Domain:", 9f); lCat.Padding = new Padding(0, 6, 4, 0);
+        var lDur = NativeUiHelpers.CreateLabel("Duration (min):", 9f); lDur.Padding = new Padding(10, 6, 4, 0);
+        bar.Controls.AddRange(new Control[] { lCat, _cmbSubcat, lDur, _numDurationMin, btnLaunch, btnDownload, btnImport });
+        root.Controls.Add(bar, 0, 0);
 
-        _lv.Dock = DockStyle.Fill;
-        _lv.Columns.Add("Tool / Benchmark", 215);
-        _lv.Columns.Add("Domain", 130);
-        _lv.Columns.Add("Delivery", 110);
-        _lv.Columns.Add("Offline Status", 105);
-        _lv.Columns.Add("License", 160);
-        _lv.Columns.Add("Description", 350);
-        root.Controls.Add(_lv, 0, 2);
+        _grid = NativeUiHelpers.CreateModernGrid(palette);
+        _grid.Columns.Add("tool", "Tool / Benchmark");
+        _grid.Columns.Add("domain", "Domain");
+        _grid.Columns.Add("type", "Delivery");
+        _grid.Columns.Add("off", "Offline Status");
+        _grid.Columns.Add("lic", "License");
+        _grid.Columns.Add("desc", "Description");
+        _grid.Columns["tool"]!.FillWeight = 20;
+        _grid.Columns["domain"]!.FillWeight = 13;
+        _grid.Columns["type"]!.FillWeight = 12;
+        _grid.Columns["off"]!.FillWeight = 12;
+        _grid.Columns["lic"]!.FillWeight = 15;
+        _grid.Columns["desc"]!.FillWeight = 28;
+        root.Controls.Add(_grid, 0, 1);
 
-        _lblWarn.Text = "Safety Policy: Stress tests NEVER run automatically during installation. Nepi Deploy never overclocks or alters CPU/GPU voltages. One passing benchmark does not guarantee fault-free hardware.";
+        _lblWarn.UseMnemonic = false;
+        _lblWarn.Text = "Safety Policy: Stress tests NEVER run automatically during installation. Nepi Deploy never overclocks or alters voltages.";
         _lblWarn.AutoSize = true;
-        _lblWarn.Padding = new Padding(0, 6, 0, 0);
-        root.Controls.Add(_lblWarn, 0, 3);
+        _lblWarn.Padding = new Padding(0, 8, 0, 0);
+        _lblWarn.Tag = "warning";
+        root.Controls.Add(_lblWarn, 0, 2);
 
         Controls.Add(root);
         ApplyTheme(palette);
@@ -93,27 +89,28 @@ public sealed class DiagnosticsBenchmarksView : UserControl, IRefreshableView
         }
 
         var downloaded = _svc.Storage.LoadDownloadedLibrary();
-        _lv.BeginUpdate();
-        _lv.Items.Clear();
+        _grid.Rows.Clear();
         foreach (var m in all.OrderBy(x => x.DiagnosticSubcategory).ThenBy(x => x.Name))
         {
             var copy = downloaded.FirstOrDefault(d => d.PackageId.Equals(m.Id, StringComparison.OrdinalIgnoreCase));
-            var lvi = new ListViewItem(m.Name) { Tag = (m, copy) };
-            lvi.SubItems.Add(m.DiagnosticSubcategory ?? m.Category.ToString());
-            lvi.SubItems.Add(m.PackageType.ToString());
-            lvi.SubItems.Add(copy != null ? $"Ready ({copy.Version})" : "Not Stored");
-            lvi.SubItems.Add(PackageMetadataHelpers.LicenseBadgeText(m.License.Classification));
-            lvi.SubItems.Add(m.Description);
-            lvi.ForeColor = copy != null ? _palette.Success : _palette.TextPrimary;
-            _lv.Items.Add(lvi);
+            int idx = _grid.Rows.Add(
+                m.Name,
+                m.DiagnosticSubcategory ?? m.Category.ToString(),
+                m.PackageType.ToString(),
+                copy != null ? $"Ready ({copy.Version})" : "Not Stored",
+                PackageMetadataHelpers.LicenseBadgeText(m.License.Classification),
+                m.Description
+            );
+            var row = _grid.Rows[idx];
+            row.Tag = (m, copy);
+            row.Cells["off"].Style.ForeColor = copy != null ? _palette.Success : _palette.TextSecondary;
         }
-        _lv.EndUpdate();
     }
 
     private async Task LaunchSelectedAsync()
     {
-        if (_lv.SelectedItems.Count == 0) return;
-        var (m, copy) = ((PackageManifest, DownloadedPackageRecord?))_lv.SelectedItems[0].Tag!;
+        if (_grid.SelectedRows.Count == 0) return;
+        var (m, copy) = ((PackageManifest, DownloadedPackageRecord?))_grid.SelectedRows[0].Tag!;
         if (copy == null)
         {
             MessageBox.Show(this, $"{m.Name} is not stored offline yet. Download it in Mode A or click 'Import Local Tool'.", "Tool Missing Offline", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -123,40 +120,34 @@ public sealed class DiagnosticsBenchmarksView : UserControl, IRefreshableView
         if (m.IsStressTest || m.RequiresSafetyConfirmation)
         {
             var warningText =
-                $"{m.SafetyWarningMessage}\n\n" +
-                $"Planned Test Duration: {_numDurationMin.Value} minute(s)\n" +
-                "Safe-Stop Instructions: Keep HWiNFO64 / HWMonitor visible if available. Press ESC or click Stop inside the benchmark tool immediately if CPU > 95°C, GPU hotspot > 100°C, or visual artifacts appear.\n\n" +
-                "Confirm manual launch?";
-            var confirm = MessageBox.Show(this, warningText, $"Thermal & Stability Warning — {m.Name}", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
-            if (confirm != DialogResult.Yes) return;
+                $"{m.SafetyWarningMessage}\n\nPlanned Test Duration: {_numDurationMin.Value} minute(s)\n" +
+                "Safe-Stop Instructions: Keep HWiNFO64 / HWMonitor visible if available. Press ESC or click Stop inside the benchmark immediately if temperatures spike or artifacts appear.\n\nConfirm manual launch?";
+            if (MessageBox.Show(this, warningText, $"Thermal & Stability Warning — {m.Name}", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+                return;
         }
 
         var res = await _svc.Executor.ExecuteAsync(m, copy, silent: false, createRestorePointForDrivers: false, safetyConfirmed: true);
-        _svc.Reporting.RecordDiagnostic($"Manual Launch: {m.Name}", m.DiagnosticSubcategory ?? "Diagnostics",
-            $"Duration target {_numDurationMin.Value} min — {res.Message}");
-        if (res.Status == InstallStatus.Failed || res.Status == InstallStatus.ManualActionRequired)
+        _svc.Reporting.RecordDiagnostic($"Manual Launch: {m.Name}", m.DiagnosticSubcategory ?? "Diagnostics", $"Duration target {_numDurationMin.Value} min — {res.Message}");
+        if (res.Status is InstallStatus.Failed or InstallStatus.ManualActionRequired)
             MessageBox.Show(this, res.Message, m.Name, MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
     private void DownloadSelected()
     {
-        if (_lv.SelectedItems.Count == 0) return;
-        var (m, _) = ((PackageManifest, DownloadedPackageRecord?))_lv.SelectedItems[0].Tag!;
+        if (_grid.SelectedRows.Count == 0) return;
+        var (m, _) = ((PackageManifest, DownloadedPackageRecord?))_grid.SelectedRows[0].Tag!;
         try
         {
             _svc.Downloads.EnqueueDownload(m, m.GetDefaultVariant(_svc.Settings.DefaultArchitecture), _svc.Settings.DefaultLanguage);
             MessageBox.Show(this, $"Queued {m.Name} for download.", "Download Queued", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
-        catch (Exception ex)
-        {
-            MessageBox.Show(this, ex.Message, "Download Notice", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-        }
+        catch (Exception ex) { MessageBox.Show(this, ex.Message, "Download Notice", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
     }
 
     private async Task ImportSelectedAsync()
     {
-        if (_lv.SelectedItems.Count == 0) return;
-        var (m, _) = ((PackageManifest, DownloadedPackageRecord?))_lv.SelectedItems[0].Tag!;
+        if (_grid.SelectedRows.Count == 0) return;
+        var (m, _) = ((PackageManifest, DownloadedPackageRecord?))_grid.SelectedRows[0].Tag!;
         using var ofd = new OpenFileDialog { Title = $"Import Local Package for {m.Name}", Filter = "All Supported|*.zip;*.exe;*.msi;*.iso|All Files|*.*" };
         if (ofd.ShowDialog(this) != DialogResult.OK) return;
         await _svc.Downloads.ImportLocalPackageAsync(m, m.GetDefaultVariant(), ofd.FileName, m.Version);
@@ -168,7 +159,6 @@ public sealed class DiagnosticsBenchmarksView : UserControl, IRefreshableView
         _palette = palette;
         BackColor = palette.WindowBg;
         ForeColor = palette.TextPrimary;
-        _lblWarn.ForeColor = palette.Warning;
         NativeUiHelpers.ApplyThemeRecursive(this, palette);
     }
 }
@@ -177,53 +167,62 @@ public sealed class HistoryView : UserControl, IRefreshableView
 {
     private readonly AppServices _svc;
     private ThemePalette _palette;
-    private readonly DoubleBufferedListView _lvInstalls = new();
-    private readonly DoubleBufferedListView _lvDiags = new();
+    private readonly DataGridView _gridInstalls;
+    private readonly DataGridView _gridDiags;
 
     public HistoryView(AppServices svc, ThemePalette palette)
     {
         _svc = svc;
         _palette = palette;
         Dock = DockStyle.Fill;
-        Padding = new Padding(16);
+        Padding = new Padding(18, 12, 18, 14);
 
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
-        var bar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(0, 0, 0, 8) };
-        bar.Controls.Add(new Label { Text = "Installation & Diagnostic History", Font = new Font("Segoe UI", 15f, FontStyle.Bold), AutoSize = true, Padding = new Padding(0, 0, 14, 0) });
-
-        var bTxt = NativeUiHelpers.CreateStyledButton("Export Install Report (TXT)", palette);
-        bTxt.Click += (_, _) => Export("txt");
-        var bHtml = NativeUiHelpers.CreateStyledButton("Export Install Report (HTML)", palette, primary: true);
+        var bar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(0, 0, 0, 10) };
+        var bHtml = NativeUiHelpers.CreateStyledButton("Export Install Report (HTML)", palette, primary: true, height: 32);
         bHtml.Click += (_, _) => Export("html");
-        var bCsv = NativeUiHelpers.CreateStyledButton("Export Install Report (CSV)", palette);
+        var bTxt = NativeUiHelpers.CreateStyledButton("Export TXT", palette, height: 32);
+        bTxt.Click += (_, _) => Export("txt");
+        var bCsv = NativeUiHelpers.CreateStyledButton("Export CSV", palette, height: 32);
         bCsv.Click += (_, _) => Export("csv");
-        var bOpenReports = NativeUiHelpers.CreateStyledButton("Open Reports Folder", palette);
+        var bOpenReports = NativeUiHelpers.CreateStyledButton("Open Reports Folder", palette, height: 32);
         bOpenReports.Click += (_, _) => { try { Process.Start("explorer.exe", _svc.Storage.ReportsDirectory); } catch { } };
-        bar.Controls.AddRange(new Control[] { bTxt, bHtml, bCsv, bOpenReports });
+        bar.Controls.AddRange(new Control[] { bHtml, bTxt, bCsv, bOpenReports });
         root.Controls.Add(bar, 0, 0);
 
         var tabs = new TabControl { Dock = DockStyle.Fill };
         var tp1 = new TabPage("Installation History");
-        _lvInstalls.Dock = DockStyle.Fill;
-        _lvInstalls.Columns.Add("Computer", 115);
-        _lvInstalls.Columns.Add("Application", 200);
-        _lvInstalls.Columns.Add("Version", 95);
-        _lvInstalls.Columns.Add("Status", 145);
-        _lvInstalls.Columns.Add("Completed", 130);
-        _lvInstalls.Columns.Add("Result / Verification", 360);
-        tp1.Controls.Add(_lvInstalls);
+        _gridInstalls = NativeUiHelpers.CreateModernGrid(palette);
+        _gridInstalls.Columns.Add("pc", "Computer");
+        _gridInstalls.Columns.Add("app", "Application");
+        _gridInstalls.Columns.Add("ver", "Version");
+        _gridInstalls.Columns.Add("status", "Status");
+        _gridInstalls.Columns.Add("time", "Completed");
+        _gridInstalls.Columns.Add("res", "Result & Verification");
+        _gridInstalls.Columns["pc"]!.FillWeight = 12;
+        _gridInstalls.Columns["app"]!.FillWeight = 20;
+        _gridInstalls.Columns["ver"]!.FillWeight = 10;
+        _gridInstalls.Columns["status"]!.FillWeight = 15;
+        _gridInstalls.Columns["time"]!.FillWeight = 13;
+        _gridInstalls.Columns["res"]!.FillWeight = 30;
+        tp1.Controls.Add(_gridInstalls);
 
         var tp2 = new TabPage("Diagnostic & Benchmark History");
-        _lvDiags.Dock = DockStyle.Fill;
-        _lvDiags.Columns.Add("Computer", 115);
-        _lvDiags.Columns.Add("Action / Tool", 220);
-        _lvDiags.Columns.Add("Category", 130);
-        _lvDiags.Columns.Add("Timestamp", 135);
-        _lvDiags.Columns.Add("Notes / Report", 400);
-        tp2.Controls.Add(_lvDiags);
+        _gridDiags = NativeUiHelpers.CreateModernGrid(palette);
+        _gridDiags.Columns.Add("pc", "Computer");
+        _gridDiags.Columns.Add("act", "Action / Tool");
+        _gridDiags.Columns.Add("cat", "Category");
+        _gridDiags.Columns.Add("time", "Timestamp");
+        _gridDiags.Columns.Add("notes", "Notes / Report");
+        _gridDiags.Columns["pc"]!.FillWeight = 12;
+        _gridDiags.Columns["act"]!.FillWeight = 22;
+        _gridDiags.Columns["cat"]!.FillWeight = 14;
+        _gridDiags.Columns["time"]!.FillWeight = 14;
+        _gridDiags.Columns["notes"]!.FillWeight = 38;
+        tp2.Controls.Add(_gridDiags);
 
         tabs.TabPages.AddRange(new[] { tp1, tp2 });
         root.Controls.Add(tabs, 0, 1);
@@ -234,32 +233,13 @@ public sealed class HistoryView : UserControl, IRefreshableView
 
     public void RefreshView()
     {
-        _lvInstalls.BeginUpdate();
-        _lvInstalls.Items.Clear();
+        _gridInstalls.Rows.Clear();
         foreach (var e in _svc.Reporting.LoadInstallHistory(300))
-        {
-            var lvi = new ListViewItem(e.MachineName);
-            lvi.SubItems.Add(e.PackageName);
-            lvi.SubItems.Add(e.Version);
-            lvi.SubItems.Add(e.Status.ToString());
-            lvi.SubItems.Add(e.CompletedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm"));
-            lvi.SubItems.Add(e.ResultMessage);
-            _lvInstalls.Items.Add(lvi);
-        }
-        _lvInstalls.EndUpdate();
+            _gridInstalls.Rows.Add(e.MachineName, e.PackageName, e.Version, e.Status.ToString(), e.CompletedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm"), e.ResultMessage);
 
-        _lvDiags.BeginUpdate();
-        _lvDiags.Items.Clear();
+        _gridDiags.Rows.Clear();
         foreach (var d in _svc.Reporting.LoadDiagnosticHistory(300))
-        {
-            var lvi = new ListViewItem(d.MachineName);
-            lvi.SubItems.Add(d.ToolOrAction);
-            lvi.SubItems.Add(d.Category);
-            lvi.SubItems.Add(d.TimestampUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm"));
-            lvi.SubItems.Add(d.Notes);
-            _lvDiags.Items.Add(lvi);
-        }
-        _lvDiags.EndUpdate();
+            _gridDiags.Rows.Add(d.MachineName, d.ToolOrAction, d.Category, d.TimestampUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm"), d.Notes);
     }
 
     private void Export(string fmt)
@@ -288,69 +268,60 @@ public sealed class StorageManagerView : UserControl, IRefreshableView
     private readonly AppServices _svc;
     private ThemePalette _palette;
     private readonly Label _lblStorageInfo = new();
-    private readonly DoubleBufferedListView _lvPackages = new();
+    private readonly DataGridView _gridPackages;
 
     public StorageManagerView(AppServices svc, ThemePalette palette)
     {
         _svc = svc;
         _palette = palette;
         Dock = DockStyle.Fill;
-        Padding = new Padding(16);
+        Padding = new Padding(18, 12, 18, 14);
 
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3 };
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
-        var hdr = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
-        hdr.Controls.Add(new Label { Text = "Portable Storage Manager", Font = new Font("Segoe UI", 15f, FontStyle.Bold), AutoSize = true });
+        var infoCard = NativeUiHelpers.CreateCardPanel(palette, new Padding(14, 10, 14, 10));
+        infoCard.Dock = DockStyle.Top;
+        infoCard.Margin = new Padding(0, 0, 0, 10);
+        _lblStorageInfo.UseMnemonic = false;
         _lblStorageInfo.AutoSize = true;
-        _lblStorageInfo.Padding = new Padding(0, 6, 0, 6);
-        hdr.Controls.Add(_lblStorageInfo);
-        root.Controls.Add(hdr, 0, 0);
+        infoCard.Controls.Add(_lblStorageInfo);
+        root.Controls.Add(infoCard, 0, 0);
 
-        var bar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(0, 4, 0, 8) };
-        var btnExternal = NativeUiHelpers.CreateStyledButton("Select External Package Directory", palette, primary: true);
+        var bar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(0, 2, 0, 10) };
+        var btnExternal = NativeUiHelpers.CreateStyledButton("Select External Directory", palette, primary: true, height: 32);
         btnExternal.Click += (_, _) => ChooseExternalDir();
-        var btnResetDefault = NativeUiHelpers.CreateStyledButton("Use Portable App Folder", palette);
-        btnResetDefault.Click += (_, _) =>
-        {
-            _svc.Settings.CustomExternalPackageRoot = null;
-            _svc.Storage.SetCustomPackageRoot(null);
-            _svc.SaveSettings();
-            RefreshView();
-        };
-        var btnCleanTemp = NativeUiHelpers.CreateStyledButton("Clean Temp (.part)", palette);
-        btnCleanTemp.Click += (_, _) =>
-        {
-            var freed = _svc.Storage.CleanTempDirectory();
-            MessageBox.Show(this, $"Freed {PackageMetadataHelpers.FormatBytes(freed)} from Data/Temp.", "Temp Cleaned", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            RefreshView();
-        };
-        var btnCleanCache = NativeUiHelpers.CreateStyledButton("Clean Cache", palette);
-        btnCleanCache.Click += (_, _) =>
-        {
-            var freed = _svc.Storage.CleanCacheDirectory();
-            MessageBox.Show(this, $"Freed {PackageMetadataHelpers.FormatBytes(freed)} from Data/Cache.", "Cache Cleaned", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            RefreshView();
-        };
-        var btnDelete = NativeUiHelpers.CreateStyledButton("Delete Selected Package Version", palette, danger: true);
+        var btnResetDefault = NativeUiHelpers.CreateStyledButton("Use Portable App Folder", palette, height: 32);
+        btnResetDefault.Click += (_, _) => { _svc.Settings.CustomExternalPackageRoot = null; _svc.Storage.SetCustomPackageRoot(null); _svc.SaveSettings(); RefreshView(); };
+        var btnCleanTemp = NativeUiHelpers.CreateStyledButton("Clean Temp (.part)", palette, height: 32);
+        btnCleanTemp.Click += (_, _) => { var f = _svc.Storage.CleanTempDirectory(); MessageBox.Show(this, $"Freed {PackageMetadataHelpers.FormatBytes(f)} from Data/Temp.", "Temp Cleaned", MessageBoxButtons.OK, MessageBoxIcon.Information); RefreshView(); };
+        var btnCleanCache = NativeUiHelpers.CreateStyledButton("Clean Cache", palette, height: 32);
+        btnCleanCache.Click += (_, _) => { var f = _svc.Storage.CleanCacheDirectory(); MessageBox.Show(this, $"Freed {PackageMetadataHelpers.FormatBytes(f)} from Data/Cache.", "Cache Cleaned", MessageBoxButtons.OK, MessageBoxIcon.Information); RefreshView(); };
+        var btnDelete = NativeUiHelpers.CreateStyledButton("Delete Selected Version", palette, danger: true, height: 32);
         btnDelete.Click += (_, _) => DeleteSelectedPackage();
-        var btnOpenFolder = NativeUiHelpers.CreateStyledButton("Open Packages Folder", palette);
+        var btnOpenFolder = NativeUiHelpers.CreateStyledButton("Open Packages Folder", palette, height: 32);
         btnOpenFolder.Click += (_, _) => { try { Process.Start("explorer.exe", _svc.Storage.PackagesDirectory); } catch { } };
-
         bar.Controls.AddRange(new Control[] { btnExternal, btnResetDefault, btnCleanTemp, btnCleanCache, btnDelete, btnOpenFolder });
         root.Controls.Add(bar, 0, 1);
 
-        _lvPackages.Dock = DockStyle.Fill;
-        _lvPackages.Columns.Add("Package", 210);
-        _lvPackages.Columns.Add("Version", 105);
-        _lvPackages.Columns.Add("Arch", 65);
-        _lvPackages.Columns.Add("Size", 90);
-        _lvPackages.Columns.Add("Signature", 120);
-        _lvPackages.Columns.Add("SHA-256 (prefix)", 135);
-        _lvPackages.Columns.Add("Portable Relative Path", 340);
-        root.Controls.Add(_lvPackages, 0, 2);
+        _gridPackages = NativeUiHelpers.CreateModernGrid(palette);
+        _gridPackages.Columns.Add("pkg", "Package");
+        _gridPackages.Columns.Add("ver", "Version");
+        _gridPackages.Columns.Add("arch", "Arch");
+        _gridPackages.Columns.Add("size", "Size");
+        _gridPackages.Columns.Add("sig", "Signature");
+        _gridPackages.Columns.Add("sha", "SHA-256");
+        _gridPackages.Columns.Add("path", "Portable Relative Path");
+        _gridPackages.Columns["pkg"]!.FillWeight = 22;
+        _gridPackages.Columns["ver"]!.FillWeight = 11;
+        _gridPackages.Columns["arch"]!.FillWeight = 7;
+        _gridPackages.Columns["size"]!.FillWeight = 9;
+        _gridPackages.Columns["sig"]!.FillWeight = 13;
+        _gridPackages.Columns["sha"]!.FillWeight = 13;
+        _gridPackages.Columns["path"]!.FillWeight = 25;
+        root.Controls.Add(_gridPackages, 0, 2);
 
         Controls.Add(root);
         ApplyTheme(palette);
@@ -360,25 +331,19 @@ public sealed class StorageManagerView : UserControl, IRefreshableView
     {
         var h = _svc.Storage.GetHealthSnapshot(_svc.Settings.MinimumFreeSpaceMbWarning);
         _lblStorageInfo.Text =
-            $"Active Root: {h.BaseDirectory}  |  Drive: {h.DriveRoot} ({h.DriveVolumeLabel}, {h.DriveTypeName})\n" +
-            $"Free: {PackageMetadataHelpers.FormatBytes(h.AvailableFreeBytes)} / {PackageMetadataHelpers.FormatBytes(h.TotalDriveBytes)}  |  " +
-            $"Packages: {PackageMetadataHelpers.FormatBytes(h.PackagesOccupiedBytes)}  |  Temp: {PackageMetadataHelpers.FormatBytes(h.TempOccupiedBytes)}  |  " +
-            $"Cache: {PackageMetadataHelpers.FormatBytes(h.CacheOccupiedBytes)}  |  Logs & Reports: {PackageMetadataHelpers.FormatBytes(h.LogsAndReportsBytes)}";
+            $"Active Library: {h.BaseDirectory}   |   Drive: {h.DriveRoot} ({h.DriveVolumeLabel}, {h.DriveTypeName})\n" +
+            $"Free: {PackageMetadataHelpers.FormatBytes(h.AvailableFreeBytes)} / {PackageMetadataHelpers.FormatBytes(h.TotalDriveBytes)}   •   " +
+            $"Packages: {PackageMetadataHelpers.FormatBytes(h.PackagesOccupiedBytes)}   •   Temp: {PackageMetadataHelpers.FormatBytes(h.TempOccupiedBytes)}   •   " +
+            $"Cache: {PackageMetadataHelpers.FormatBytes(h.CacheOccupiedBytes)}   •   Logs/Reports: {PackageMetadataHelpers.FormatBytes(h.LogsAndReportsBytes)}";
 
-        _lvPackages.BeginUpdate();
-        _lvPackages.Items.Clear();
+        _gridPackages.Rows.Clear();
         foreach (var r in _svc.Storage.LoadDownloadedLibrary().OrderBy(x => x.Category).ThenBy(x => x.PackageName))
         {
-            var lvi = new ListViewItem(r.PackageName) { Tag = r };
-            lvi.SubItems.Add(r.Version);
-            lvi.SubItems.Add(r.Architecture.ToString());
-            lvi.SubItems.Add(PackageMetadataHelpers.FormatBytes(r.FileSizeBytes));
-            lvi.SubItems.Add(r.SignatureStatus.ToString());
-            lvi.SubItems.Add(string.IsNullOrEmpty(r.Sha256) ? "-" : r.Sha256[..Math.Min(16, r.Sha256.Length)] + "...");
-            lvi.SubItems.Add(r.RelativePath);
-            _lvPackages.Items.Add(lvi);
+            int idx = _gridPackages.Rows.Add(
+                r.PackageName, r.Version, r.Architecture.ToString(), PackageMetadataHelpers.FormatBytes(r.FileSizeBytes),
+                r.SignatureStatus.ToString(), string.IsNullOrEmpty(r.Sha256) ? "-" : r.Sha256[..Math.Min(16, r.Sha256.Length)] + "...", r.RelativePath);
+            _gridPackages.Rows[idx].Tag = r;
         }
-        _lvPackages.EndUpdate();
     }
 
     private void ChooseExternalDir()
@@ -393,12 +358,10 @@ public sealed class StorageManagerView : UserControl, IRefreshableView
 
     private void DeleteSelectedPackage()
     {
-        if (_lvPackages.SelectedItems.Count == 0) return;
-        var rec = (DownloadedPackageRecord)_lvPackages.SelectedItems[0].Tag!;
-        var confirm = MessageBox.Show(this,
-            $"Explicitly delete offline package?\n\n{rec.PackageName} v{rec.Version}\nPath: {rec.RelativePath}\nSize: {PackageMetadataHelpers.FormatBytes(rec.FileSizeBytes)}",
-            "Confirm Explicit Package Deletion", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
-        if (confirm != DialogResult.Yes) return;
+        if (_gridPackages.SelectedRows.Count == 0) return;
+        var rec = (DownloadedPackageRecord)_gridPackages.SelectedRows[0].Tag!;
+        if (MessageBox.Show(this, $"Explicitly delete offline package?\n\n{rec.PackageName} v{rec.Version}\nPath: {rec.RelativePath}", "Confirm Package Deletion", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+            return;
         _svc.Storage.DeleteDownloadedPackageExplicit(rec.RecordId);
         RefreshView();
     }
@@ -408,7 +371,6 @@ public sealed class StorageManagerView : UserControl, IRefreshableView
         _palette = palette;
         BackColor = palette.WindowBg;
         ForeColor = palette.TextPrimary;
-        _lblStorageInfo.ForeColor = palette.TextSecondary;
         NativeUiHelpers.ApplyThemeRecursive(this, palette);
     }
 }
@@ -419,7 +381,6 @@ public sealed class SettingsView : UserControl, IRefreshableView
     private readonly Action _onSettingsApplied;
     private ThemePalette _palette;
 
-    private readonly ComboBox _cmbMode = new();
     private readonly ComboBox _cmbTheme = new();
     private readonly ComboBox _cmbArch = new();
     private readonly ComboBox _cmbLang = new();
@@ -438,19 +399,17 @@ public sealed class SettingsView : UserControl, IRefreshableView
         _palette = palette;
         _onSettingsApplied = onSettingsApplied;
         Dock = DockStyle.Fill;
-        Padding = new Padding(20);
+        Padding = new Padding(22, 16, 22, 16);
         AutoScroll = true;
 
+        var card = NativeUiHelpers.CreateCardPanel(palette, new Padding(20));
+        card.Dock = DockStyle.Top;
+        card.AutoSize = true;
+
         var grid = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2 };
-        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 260));
-        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 320));
+        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 250));
+        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 340));
 
-        var title = new Label { Text = "Settings & Performance Profile", Font = new Font("Segoe UI", 15f, FontStyle.Bold), AutoSize = true, Padding = new Padding(0, 0, 0, 12) };
-        grid.Controls.Add(title, 0, 0);
-        grid.SetColumnSpan(title, 2);
-
-        _cmbMode.DropDownStyle = ComboBoxStyle.DropDownList;
-        _cmbMode.Items.AddRange(new object[] { "Mode A — Prepare & Download (Online)", "Mode B — Offline Technician (No Network)" });
         _cmbTheme.DropDownStyle = ComboBoxStyle.DropDownList;
         _cmbTheme.Items.AddRange(new object[] { "Dark Theme", "Light Theme" });
         _cmbArch.DropDownStyle = ComboBoxStyle.DropDownList;
@@ -462,12 +421,11 @@ public sealed class SettingsView : UserControl, IRefreshableView
         _numConc.Minimum = 1;
         _numConc.Maximum = 6;
 
-        AddRow(grid, 1, "Operating Mode:", _cmbMode);
-        AddRow(grid, 2, "Interface Theme:", _cmbTheme);
-        AddRow(grid, 3, "Default Architecture:", _cmbArch);
-        AddRow(grid, 4, "Default Language:", _cmbLang);
-        AddRow(grid, 5, "Resource / Memory Profile:", _cmbPerf);
-        AddRow(grid, 6, "Max Simultaneous Downloads:", _numConc);
+        AddRow(grid, 0, "Interface Theme:", _cmbTheme);
+        AddRow(grid, 1, "Default Architecture:", _cmbArch);
+        AddRow(grid, 2, "Default Language:", _cmbLang);
+        AddRow(grid, 3, "Resource / Memory Profile:", _cmbPerf);
+        AddRow(grid, 4, "Max Simultaneous Downloads:", _numConc);
 
         _chkSha256.Text = "Verify SHA-256 checksums when authoritative hashes exist";
         _chkSha256.AutoSize = true;
@@ -480,52 +438,57 @@ public sealed class SettingsView : UserControl, IRefreshableView
         _chkPortable.Text = "Portable Mode (keep all settings, manifests, logs, reports inside app directory)";
         _chkPortable.AutoSize = true;
 
-        int row = 7;
+        int row = 5;
         foreach (var chk in new[] { _chkSha256, _chkSig, _chkLicWarn, _chkRestore, _chkPortable })
         {
+            chk.UseMnemonic = false;
             chk.Padding = new Padding(0, 6, 0, 2);
             grid.Controls.Add(chk, 0, row);
             grid.SetColumnSpan(chk, 2);
             row++;
         }
 
+        _lblRamSummary.UseMnemonic = false;
         _lblRamSummary.AutoSize = true;
         _lblRamSummary.Padding = new Padding(0, 12, 0, 12);
+        _lblRamSummary.Tag = "secondary";
         grid.Controls.Add(_lblRamSummary, 0, row);
         grid.SetColumnSpan(_lblRamSummary, 2);
         row++;
 
         var btnFlow = new FlowLayoutPanel { AutoSize = true, Padding = new Padding(0, 6, 0, 0) };
-        var btnSave = NativeUiHelpers.CreateStyledButton("Save & Apply Settings", palette, primary: true);
+        var btnSave = NativeUiHelpers.CreateStyledButton("Save & Apply Settings", palette, primary: true, height: 34);
         btnSave.Click += (_, _) => Save();
-        var btnExportLogs = NativeUiHelpers.CreateStyledButton("Export Logs", palette);
+        var btnExportLogs = NativeUiHelpers.CreateStyledButton("Export Logs", palette, height: 34);
         btnExportLogs.Click += (_, _) => ExportLogs();
-        var btnTrimRam = NativeUiHelpers.CreateStyledButton("Trim Working Memory Now", palette);
+        var btnTrimRam = NativeUiHelpers.CreateStyledButton("Trim Working Memory", palette, height: 34);
         btnTrimRam.Click += (_, _) => { MemoryProfileManager.TrimMemory(compactLoh: true); RefreshView(); };
-        var btnOpenRoot = NativeUiHelpers.CreateStyledButton("Open Portable Root Folder", palette);
+        var btnOpenRoot = NativeUiHelpers.CreateStyledButton("Open Portable Folder", palette, height: 34);
         btnOpenRoot.Click += (_, _) => { try { Process.Start("explorer.exe", _svc.Storage.AppRoot); } catch { } };
-        var btnSupport = NativeUiHelpers.CreateStyledButton("Support / Donate", palette);
+        var btnSupport = NativeUiHelpers.CreateStyledButton("Support / Donate", palette, height: 34);
         btnSupport.Click += (_, _) => { using var dlg = new Dialogs.SupportDialog(_palette); dlg.ShowDialog(this); };
         btnFlow.Controls.AddRange(new Control[] { btnSave, btnExportLogs, btnTrimRam, btnOpenRoot, btnSupport });
 
         grid.Controls.Add(btnFlow, 0, row);
         grid.SetColumnSpan(btnFlow, 2);
 
-        Controls.Add(grid);
+        card.Controls.Add(grid);
+        Controls.Add(card);
         ApplyTheme(palette);
     }
 
     private static void AddRow(TableLayoutPanel grid, int row, string label, Control ctrl)
     {
         ctrl.Dock = DockStyle.Fill;
-        grid.Controls.Add(new Label { Text = label, AutoSize = true, Padding = new Padding(0, 6, 0, 6) }, 0, row);
+        var l = NativeUiHelpers.CreateLabel(label, 9.2f);
+        l.Padding = new Padding(0, 6, 0, 6);
+        grid.Controls.Add(l, 0, row);
         grid.Controls.Add(ctrl, 1, row);
     }
 
     public void RefreshView()
     {
         var s = _svc.Settings;
-        _cmbMode.SelectedIndex = s.Mode == OperatingMode.OfflineTechnician ? 1 : 0;
         _cmbTheme.SelectedIndex = s.Theme == AppTheme.Light ? 1 : 0;
         _cmbArch.SelectedItem = s.DefaultArchitecture.ToString();
         _cmbLang.SelectedItem = s.DefaultLanguage;
@@ -539,16 +502,13 @@ public sealed class SettingsView : UserControl, IRefreshableView
 
         var mem = MemoryProfileManager.Evaluate(s.PerformanceProfile);
         _lblRamSummary.Text =
-            $"Detected System RAM: {mem.TotalPhysicalGb:0.0} GB ({mem.AvailablePhysicalGb:0.0} GB available)  |  " +
-            $"Detected Profile: {mem.DetectedProfile}  |  Effective: {mem.EffectiveProfile}\n" +
-            $"Nepi Deploy Current Working Set: {PackageMetadataHelpers.FormatBytes(mem.ProcessWorkingSetBytes)}  |  " +
-            $"Private Memory: {PackageMetadataHelpers.FormatBytes(mem.ProcessPrivateBytes)}";
+            $"Detected System RAM: {mem.TotalPhysicalGb:0.0} GB ({mem.AvailablePhysicalGb:0.0} GB available)  •  Profile: {mem.EffectiveProfile}\n" +
+            $"Current Working Set: {PackageMetadataHelpers.FormatBytes(mem.ProcessWorkingSetBytes)}  •  Private Memory: {PackageMetadataHelpers.FormatBytes(mem.ProcessPrivateBytes)}";
     }
 
     private void Save()
     {
         var s = _svc.Settings;
-        s.Mode = _cmbMode.SelectedIndex == 1 ? OperatingMode.OfflineTechnician : OperatingMode.PrepareAndDownload;
         s.Theme = _cmbTheme.SelectedIndex == 1 ? AppTheme.Light : AppTheme.Dark;
         if (Enum.TryParse<ArchitectureType>(_cmbArch.SelectedItem?.ToString(), out var arch)) s.DefaultArchitecture = arch;
         s.DefaultLanguage = _cmbLang.SelectedItem?.ToString() ?? "en-US";
@@ -575,12 +535,7 @@ public sealed class SettingsView : UserControl, IRefreshableView
 
     private void ExportLogs()
     {
-        using var sfd = new SaveFileDialog
-        {
-            Title = "Export Nepi Deploy Logs",
-            FileName = $"NepiDeploy_Logs_{DateTime.Now:yyyyMMdd_HHmmss}.txt",
-            Filter = "Text Log (*.txt)|*.txt"
-        };
+        using var sfd = new SaveFileDialog { Title = "Export Nepi Deploy Logs", FileName = $"NepiDeploy_Logs_{DateTime.Now:yyyyMMdd_HHmmss}.txt", Filter = "Text Log (*.txt)|*.txt" };
         if (sfd.ShowDialog(this) != DialogResult.OK) return;
         _svc.Logger.ExportLogsArchive(sfd.FileName);
         MessageBox.Show(this, $"Logs exported to:\n{sfd.FileName}", "Logs Exported", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -591,7 +546,6 @@ public sealed class SettingsView : UserControl, IRefreshableView
         _palette = palette;
         BackColor = palette.WindowBg;
         ForeColor = palette.TextPrimary;
-        _lblRamSummary.ForeColor = palette.TextSecondary;
         NativeUiHelpers.ApplyThemeRecursive(this, palette);
     }
 }

@@ -355,6 +355,57 @@ public sealed class NepiDeployTests : IDisposable
         Assert.StartsWith("https://pdanet.co/", apkRes.DownloadUrl, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public void UnifiedLibraryState_PersistsSelectionsFailuresAndStatusesAcrossRestarts()
+    {
+        var storage = new PortableStorageManager(_tempRoot);
+        storage.EnsureDirectoryStructure();
+
+        var store1 = new UnifiedLibraryStateStore(storage.SettingsDirectory);
+        var state = store1.Load();
+        state.SelectedPackageIds.Add("google-chrome-enterprise");
+        state.SelectedPackageIds.Add("7zip");
+        state.CollapsedCategories.Add("ISO");
+        state.FailedDownloadReasons["vlc"] = "Connection reset";
+        state.VerificationFailedPackages["idm"] = true;
+        state.LastRecordedInstallStatuses["7zip"] = InstallStatus.InstalledAndVerified;
+        store1.Save(state);
+
+        // Reload in a fresh store instance (simulating app restart)
+        var store2 = new UnifiedLibraryStateStore(storage.SettingsDirectory);
+        var reloaded = store2.Load();
+        Assert.Contains("google-chrome-enterprise", reloaded.SelectedPackageIds);
+        Assert.Contains("7zip", reloaded.SelectedPackageIds);
+        Assert.Contains("ISO", reloaded.CollapsedCategories);
+        Assert.Equal("Connection reset", reloaded.FailedDownloadReasons["vlc"]);
+        Assert.True(reloaded.VerificationFailedPackages["idm"]);
+        Assert.Equal(InstallStatus.InstalledAndVerified, reloaded.LastRecordedInstallStatuses["7zip"]);
+    }
+
+    [Fact]
+    public void CategoryOverlapDetector_FlagsMultipleOfficeAndPdfSelections()
+    {
+        var storage = new PortableStorageManager(_tempRoot);
+        storage.EnsureDirectoryStructure();
+        var catalog = new CatalogRepository(storage);
+        var all = catalog.GetAll();
+
+        var office2024 = catalog.GetById("ms-office-2024")!;
+        var office2021 = catalog.GetById("ms-office-2021")!;
+        var adobe = catalog.GetById("adobe-acrobat-reader")!;
+        var sumatra = catalog.GetById("sumatrapdf")!;
+
+        // Selecting Office 2021 when Office 2024 is already selected must flag Office 2024
+        var existingOffice = CategoryOverlapDetector.FindExistingInSameCategory(office2021, new[] { office2024.Id }, all);
+        Assert.Single(existingOffice);
+        Assert.Equal("ms-office-2024", existingOffice[0].Id);
+
+        // Pre-install overlap check flags both Office and PDF duplicates
+        var overlaps = CategoryOverlapDetector.FindAllCategoryOverlaps(new[] { office2024, office2021, adobe, sumatra });
+        Assert.Equal(2, overlaps.Count);
+        Assert.All(overlaps, o => Assert.True(o.IsHighConflictRisk));
+    }
+
     private sealed class RangeMockHttpHandler : HttpMessageHandler
     {
         private readonly byte[] _data;

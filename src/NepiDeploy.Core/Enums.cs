@@ -177,13 +177,13 @@ public static class PackageMetadataHelpers
         PackageCategory.DownloadManagers => "Download Managers",
         PackageCategory.Runtimes => "Windows Runtimes",
         PackageCategory.HardwareMonitoring => "Hardware Monitoring",
-        PackageCategory.Benchmarks => "Benchmarks & Stress Tests",
+        PackageCategory.Benchmarks => "Benchmarks & Stress Testing",
         PackageCategory.GPUDrivers => "Graphics Drivers",
-        PackageCategory.GPUTuning => "GPU Tuning & Cleanup",
+        PackageCategory.GPUTuning => "GPU Tuning",
         PackageCategory.Network => "Network Diagnostics",
-        PackageCategory.ISO => "ISO & Bootable Media",
-        PackageCategory.TechnicianTools => "Technician Tools",
-        PackageCategory.PhoneConnectivity => "Phone Connectivity & Tethering",
+        PackageCategory.ISO => "ISO & Bootable Tools",
+        PackageCategory.TechnicianTools => "Windows Maintenance",
+        PackageCategory.PhoneConnectivity => "Phone Connectivity",
         PackageCategory.Nepi => "Nepi Applications",
         _ => category.ToString()
     };

@@ -554,6 +554,8 @@ public sealed class DownloadManagerService : IDisposable
 
     private void EnsureOnlineModeAllowed()
     {
+        // Respect explicit offline lock if configured in settings/tests; otherwise allow user-initiated downloads
+        // whenever network connectivity is available (never silently downloading without user action).
         if (_settingsAccessor().Mode == OperatingMode.OfflineTechnician)
         {
             throw new InvalidOperationException(

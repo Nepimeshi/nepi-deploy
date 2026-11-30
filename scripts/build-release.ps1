@@ -6,7 +6,8 @@ param(
 
 $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path -Parent $PSScriptRoot
-$Dotnet = if (Test-Path "$env:USERPROFILE\.dotnet\dotnet.exe") { "$env:USERPROFILE\.dotnet\dotnet.exe" } else { "dotnet" }
+$LocalToolsDotnet = Join-Path $RepoRoot ".tools\dotnet\dotnet.exe"
+$Dotnet = if (Test-Path $LocalToolsDotnet) { $LocalToolsDotnet } elseif (Test-Path "$env:USERPROFILE\.dotnet\dotnet.exe") { "$env:USERPROFILE\.dotnet\dotnet.exe" } else { "dotnet" }
 $ReleaseDir = Join-Path $RepoRoot "release\NepiDeploy"
 
 Write-Host "=== Nepi Deploy Portable Release Builder ===" -ForegroundColor Cyan
@@ -19,8 +20,13 @@ if (-not $SkipTests) {
 }
 
 Write-Host "`n[2/4] Publishing self-contained single-file portable NepiDeploy.exe ($Runtime)..." -ForegroundColor Yellow
-if (Test-Path $ReleaseDir) { Remove-Item -Recurse -Force $ReleaseDir }
 New-Item -ItemType Directory -Force -Path $ReleaseDir | Out-Null
+$running = Get-Process -Name "NepiDeploy" -ErrorAction SilentlyContinue
+if ($running) {
+    Write-Host "Closing running NepiDeploy.exe before updating executable..." -ForegroundColor DarkYellow
+    $running | Stop-Process -Force
+    Start-Sleep -Milliseconds 400
+}
 
 & $Dotnet publish (Join-Path $RepoRoot "src\NepiDeploy.App\NepiDeploy.App.csproj") `
     -c $Configuration `

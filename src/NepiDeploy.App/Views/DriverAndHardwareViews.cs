@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using NepiDeploy.App.Theme;
+using NepiDeploy.Catalog;
 using NepiDeploy.Core;
 using NepiDeploy.Core.Models;
 using NepiDeploy.Hardware;
@@ -10,8 +11,8 @@ public sealed class DriverManagerView : UserControl, IRefreshableView
 {
     private readonly AppServices _svc;
     private ThemePalette _palette;
-    private readonly DoubleBufferedListView _lvGpus = new();
-    private readonly DoubleBufferedListView _lvDrivers = new();
+    private readonly DataGridView _gridGpus;
+    private readonly DataGridView _gridDrivers;
     private readonly Label _lblStatus = new();
 
     public DriverManagerView(AppServices svc, ThemePalette palette)
@@ -19,61 +20,72 @@ public sealed class DriverManagerView : UserControl, IRefreshableView
         _svc = svc;
         _palette = palette;
         Dock = DockStyle.Fill;
-        Padding = new Padding(16);
+        Padding = new Padding(18, 12, 18, 14);
 
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5 };
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 130));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 138));
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
-        var hdr = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true };
-        hdr.Controls.Add(new Label { Text = "Graphics Driver Manager (NVIDIA / AMD / Intel)", Font = new Font("Segoe UI", 15f, FontStyle.Bold), AutoSize = true, Padding = new Padding(0, 0, 14, 0) });
-        var btnScan = NativeUiHelpers.CreateStyledButton("Detect GPUs", palette, primary: true);
+        var hdr = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(0, 0, 0, 8) };
+        var btnScan = NativeUiHelpers.CreateStyledButton("Detect GPUs", palette, primary: true, height: 32);
         btnScan.Click += async (_, _) => await DetectGpusAsync();
-        var btnRestore = NativeUiHelpers.CreateStyledButton("Create Restore Point", palette);
+        var btnRestore = NativeUiHelpers.CreateStyledButton("Create Restore Point", palette, height: 32);
         btnRestore.Click += (_, _) =>
         {
             var r = HardwareDetectionService.TryCreateSystemRestorePoint("Nepi Deploy Manual Driver Checkpoint");
             MessageBox.Show(this, r.Message, "System Restore Point", MessageBoxButtons.OK, r.Success ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
         };
-        var btnDdu = NativeUiHelpers.CreateStyledButton("Launch DDU (Advanced Safe Mode Tool)", palette, danger: true);
+        var btnDdu = NativeUiHelpers.CreateStyledButton("Launch DDU (Safe Mode Tool)", palette, danger: true, height: 32);
         btnDdu.Click += async (_, _) => await LaunchDduWithWarningAsync();
         hdr.Controls.AddRange(new Control[] { btnScan, btnRestore, btnDdu });
         root.Controls.Add(hdr, 0, 0);
 
-        _lvGpus.Dock = DockStyle.Fill;
-        _lvGpus.Columns.Add("Vendor", 95);
-        _lvGpus.Columns.Add("Detected GPU Model", 270);
-        _lvGpus.Columns.Add("VRAM", 95);
-        _lvGpus.Columns.Add("Current Driver Version", 145);
-        _lvGpus.Columns.Add("Driver Date", 105);
-        _lvGpus.Columns.Add("Hardware ID (PCI)", 320);
-        root.Controls.Add(_lvGpus, 0, 1);
+        _gridGpus = NativeUiHelpers.CreateModernGrid(palette);
+        _gridGpus.Columns.Add("vendor", "Vendor");
+        _gridGpus.Columns.Add("model", "Detected GPU Model");
+        _gridGpus.Columns.Add("vram", "VRAM");
+        _gridGpus.Columns.Add("drv", "Current Driver");
+        _gridGpus.Columns.Add("date", "Driver Date");
+        _gridGpus.Columns.Add("hwid", "Hardware ID (PCI)");
+        _gridGpus.Columns["vendor"]!.FillWeight = 10;
+        _gridGpus.Columns["model"]!.FillWeight = 26;
+        _gridGpus.Columns["vram"]!.FillWeight = 10;
+        _gridGpus.Columns["drv"]!.FillWeight = 15;
+        _gridGpus.Columns["date"]!.FillWeight = 11;
+        _gridGpus.Columns["hwid"]!.FillWeight = 28;
+        root.Controls.Add(_gridGpus, 0, 1);
 
-        var drvBar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(0, 10, 0, 6) };
-        drvBar.Controls.Add(new Label { Text = "Driver Packages & Compatibility", Font = new Font("Segoe UI", 11f, FontStyle.Bold), AutoSize = true, Padding = new Padding(0, 6, 14, 0) });
-        var btnInstallDrv = NativeUiHelpers.CreateStyledButton("Verify & Install Selected Driver", palette, primary: true);
+        var drvBar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(0, 12, 0, 8) };
+        var btnInstallDrv = NativeUiHelpers.CreateStyledButton("Verify & Install Selected Driver", palette, primary: true, height: 32);
         btnInstallDrv.Click += async (_, _) => await InstallSelectedDriverAsync();
-        var btnImportDrv = NativeUiHelpers.CreateStyledButton("Import Official Offline Driver", palette);
+        var btnImportDrv = NativeUiHelpers.CreateStyledButton("Import Official Offline Driver", palette, height: 32);
         btnImportDrv.Click += async (_, _) => await ImportDriverAsync();
-        var btnVendorSite = NativeUiHelpers.CreateStyledButton("Open Official Vendor Download Page", palette);
+        var btnVendorSite = NativeUiHelpers.CreateStyledButton("Open Vendor Download Page", palette, height: 32);
         btnVendorSite.Click += (_, _) => OpenSelectedVendorPage();
         drvBar.Controls.AddRange(new Control[] { btnInstallDrv, btnImportDrv, btnVendorSite });
         root.Controls.Add(drvBar, 0, 2);
 
-        _lvDrivers.Dock = DockStyle.Fill;
-        _lvDrivers.Columns.Add("Driver Package", 250);
-        _lvDrivers.Columns.Add("Vendor", 85);
-        _lvDrivers.Columns.Add("Offline Status", 130);
-        _lvDrivers.Columns.Add("Hardware Compatibility", 260);
-        _lvDrivers.Columns.Add("Signature", 160);
-        root.Controls.Add(_lvDrivers, 0, 3);
+        _gridDrivers = NativeUiHelpers.CreateModernGrid(palette);
+        _gridDrivers.Columns.Add("pkg", "Driver Package");
+        _gridDrivers.Columns.Add("vendor", "Vendor");
+        _gridDrivers.Columns.Add("off", "Offline Status");
+        _gridDrivers.Columns.Add("compat", "Hardware Compatibility");
+        _gridDrivers.Columns.Add("sig", "Signature");
+        _gridDrivers.Columns["pkg"]!.FillWeight = 26;
+        _gridDrivers.Columns["vendor"]!.FillWeight = 10;
+        _gridDrivers.Columns["off"]!.FillWeight = 15;
+        _gridDrivers.Columns["compat"]!.FillWeight = 33;
+        _gridDrivers.Columns["sig"]!.FillWeight = 16;
+        root.Controls.Add(_gridDrivers, 0, 3);
 
-        _lblStatus.Text = "Safety Rule: Nepi Deploy blocks incompatible graphics drivers and never removes existing drivers automatically.";
+        _lblStatus.UseMnemonic = false;
+        _lblStatus.Text = "Safety Rule: Incompatible graphics drivers are blocked automatically and existing drivers are never removed without confirmation.";
         _lblStatus.AutoSize = true;
-        _lblStatus.Padding = new Padding(0, 6, 0, 0);
+        _lblStatus.Padding = new Padding(0, 8, 0, 0);
+        _lblStatus.Tag = "secondary";
         root.Controls.Add(_lblStatus, 0, 4);
 
         Controls.Add(root);
@@ -82,14 +94,8 @@ public sealed class DriverManagerView : UserControl, IRefreshableView
 
     public void RefreshView()
     {
-        if (_svc.LastHardwareSnapshot == null)
-        {
-            _ = DetectGpusAsync();
-        }
-        else
-        {
-            PopulateLists(_svc.LastHardwareSnapshot);
-        }
+        if (_svc.LastHardwareSnapshot == null) _ = DetectGpusAsync();
+        else PopulateLists(_svc.LastHardwareSnapshot);
     }
 
     private async Task DetectGpusAsync()
@@ -103,44 +109,36 @@ public sealed class DriverManagerView : UserControl, IRefreshableView
 
     private void PopulateLists(HardwareSnapshot snap)
     {
-        _lvGpus.BeginUpdate();
-        _lvGpus.Items.Clear();
+        _gridGpus.Rows.Clear();
         foreach (var g in snap.Gpus)
-        {
-            var lvi = new ListViewItem(g.Vendor.ToString());
-            lvi.SubItems.Add(g.Model);
-            lvi.SubItems.Add(PackageMetadataHelpers.FormatBytes(g.VramBytes));
-            lvi.SubItems.Add(g.DriverVersion);
-            lvi.SubItems.Add(g.DriverDate);
-            lvi.SubItems.Add(g.HardwareId);
-            _lvGpus.Items.Add(lvi);
-        }
-        _lvGpus.EndUpdate();
+            _gridGpus.Rows.Add(g.Vendor.ToString(), g.Model, PackageMetadataHelpers.FormatBytes(g.VramBytes), g.DriverVersion, g.DriverDate, g.HardwareId);
 
         var downloaded = _svc.Storage.LoadDownloadedLibrary();
-        var driverManifests = _svc.Catalog.Query(new Catalog.CatalogQuery { Category = PackageCategory.GPUDrivers, Limit = 0 });
+        var driverManifests = _svc.Catalog.Query(new CatalogQuery { Category = PackageCategory.GPUDrivers, Limit = 0 });
 
-        _lvDrivers.BeginUpdate();
-        _lvDrivers.Items.Clear();
+        _gridDrivers.Rows.Clear();
         foreach (var m in driverManifests)
         {
             var copies = downloaded.Where(d => d.PackageId.Equals(m.Id, StringComparison.OrdinalIgnoreCase)).ToList();
             var compat = _svc.Hardware.AssessDriverCompatibility(m, ArchitectureType.X64, snap);
-            var lvi = new ListViewItem(m.Name) { Tag = (m, copies.FirstOrDefault(), compat) };
-            lvi.SubItems.Add(m.DriverGpuVendor?.ToString() ?? "Any");
-            lvi.SubItems.Add(copies.Count > 0 ? $"Ready ({copies.Count} ver)" : "Not Downloaded");
-            lvi.SubItems.Add(compat.IsCompatible ? $"COMPATIBLE — {compat.MatchedGpu?.Model}" : $"MISMATCH — {compat.Summary}");
-            lvi.SubItems.Add(copies.FirstOrDefault()?.SignatureStatus.ToString() ?? "N/A");
-            lvi.ForeColor = !compat.IsCompatible ? _palette.Danger : (copies.Count > 0 ? _palette.Success : _palette.TextPrimary);
-            _lvDrivers.Items.Add(lvi);
+            int idx = _gridDrivers.Rows.Add(
+                m.Name,
+                m.DriverGpuVendor?.ToString() ?? "Any",
+                copies.Count > 0 ? $"Ready ({copies.Count} ver)" : "Not Downloaded",
+                compat.IsCompatible ? $"COMPATIBLE — {compat.MatchedGpu?.Model}" : $"MISMATCH — {compat.Summary}",
+                copies.FirstOrDefault()?.SignatureStatus.ToString() ?? "-"
+            );
+            var row = _gridDrivers.Rows[idx];
+            row.Tag = (m, copies.FirstOrDefault(), compat);
+            row.Cells["compat"].Style.ForeColor = compat.IsCompatible ? _palette.Success : _palette.Danger;
+            row.Cells["off"].Style.ForeColor = copies.Count > 0 ? _palette.Success : _palette.TextSecondary;
         }
-        _lvDrivers.EndUpdate();
     }
 
     private async Task InstallSelectedDriverAsync()
     {
-        if (_lvDrivers.SelectedItems.Count == 0) return;
-        var (manifest, record, compat) = ((PackageManifest, DownloadedPackageRecord?, DriverCompatibilityAssessment))_lvDrivers.SelectedItems[0].Tag!;
+        if (_gridDrivers.SelectedRows.Count == 0) return;
+        var (manifest, record, compat) = ((PackageManifest, DownloadedPackageRecord?, DriverCompatibilityAssessment))_gridDrivers.SelectedRows[0].Tag!;
         if (record == null)
         {
             MessageBox.Show(this, "This driver package is not yet stored offline. Download the official package from the vendor and click 'Import Official Offline Driver'.", "Driver Not Offline", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -153,14 +151,7 @@ public sealed class DriverManagerView : UserControl, IRefreshableView
         }
 
         var confirm = MessageBox.Show(this,
-            $"Confirm Graphics Driver Installation:\n\n" +
-            $"Package: {manifest.Name} (v{record.Version})\n" +
-            $"Target GPU: {compat.MatchedGpu?.Model}\n" +
-            $"Current Driver: {compat.MatchedGpu?.DriverVersion}\n" +
-            $"Signature: {record.SignatureStatus} ({record.SignerSubject ?? "Unverified"})\n\n" +
-            "Warning: Screen flickering or brief display blackout may occur.\n" +
-            (_svc.Settings.CreateRestorePointBeforeDriverInstall ? "A Windows System Restore Point will be attempted first (does not guarantee recovery).\n\n" : "\n") +
-            "Proceed with controlled driver installation?",
+            $"Confirm Graphics Driver Installation:\n\nPackage: {manifest.Name} (v{record.Version})\nTarget GPU: {compat.MatchedGpu?.Model}\nCurrent Driver: {compat.MatchedGpu?.DriverVersion}\nSignature: {record.SignatureStatus} ({record.SignerSubject ?? "Unverified"})\n\nWarning: Display flickering or brief blackout may occur.\nProceed?",
             "Confirm Graphics Driver Install", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
         if (confirm != DialogResult.Yes) return;
 
@@ -172,12 +163,12 @@ public sealed class DriverManagerView : UserControl, IRefreshableView
 
     private async Task ImportDriverAsync()
     {
-        if (_lvDrivers.SelectedItems.Count == 0)
+        if (_gridDrivers.SelectedRows.Count == 0)
         {
             MessageBox.Show(this, "Select a GPU driver entry (NVIDIA, AMD, or Intel) first.", "Select Driver Entry", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
-        var (manifest, _, _) = ((PackageManifest, DownloadedPackageRecord?, DriverCompatibilityAssessment))_lvDrivers.SelectedItems[0].Tag!;
+        var (manifest, _, _) = ((PackageManifest, DownloadedPackageRecord?, DriverCompatibilityAssessment))_gridDrivers.SelectedRows[0].Tag!;
         using var ofd = new OpenFileDialog { Title = $"Import Official Offline Driver for {manifest.Name}", Filter = "Driver Packages (*.exe;*.zip)|*.exe;*.zip|All Files|*.*" };
         if (ofd.ShowDialog(this) != DialogResult.OK) return;
 
@@ -188,8 +179,8 @@ public sealed class DriverManagerView : UserControl, IRefreshableView
 
     private void OpenSelectedVendorPage()
     {
-        if (_lvDrivers.SelectedItems.Count == 0) return;
-        var (manifest, _, _) = ((PackageManifest, DownloadedPackageRecord?, DriverCompatibilityAssessment))_lvDrivers.SelectedItems[0].Tag!;
+        if (_gridDrivers.SelectedRows.Count == 0) return;
+        var (manifest, _, _) = ((PackageManifest, DownloadedPackageRecord?, DriverCompatibilityAssessment))_gridDrivers.SelectedRows[0].Tag!;
         if (!string.IsNullOrWhiteSpace(manifest.Source.OfficialPageUrl))
             try { Process.Start(new ProcessStartInfo { FileName = manifest.Source.OfficialPageUrl, UseShellExecute = true }); } catch { }
     }
@@ -198,13 +189,13 @@ public sealed class DriverManagerView : UserControl, IRefreshableView
     {
         var ddu = _svc.Catalog.GetById("ddu");
         if (ddu == null) return;
-        var warn = MessageBox.Show(this, ddu.SafetyWarningMessage, "DDU — Advanced Graphics Driver Cleanup Warning", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
-        if (warn != DialogResult.Yes) return;
+        if (MessageBox.Show(this, ddu.SafetyWarningMessage, "DDU — Advanced Graphics Driver Cleanup Warning", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+            return;
 
         var rec = _svc.Storage.LoadDownloadedLibrary().FirstOrDefault(r => r.PackageId == "ddu");
         if (rec == null)
         {
-            MessageBox.Show(this, "DDU package is not yet stored offline. Download official DDU from wagnardsoft.com and import it via the Software Catalog.", "DDU Not Stored Offline", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show(this, "DDU package is not yet stored offline. Download official DDU from wagnardsoft.com and import it via Software Catalog.", "DDU Not Stored Offline", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
 
@@ -217,7 +208,6 @@ public sealed class DriverManagerView : UserControl, IRefreshableView
         _palette = palette;
         BackColor = palette.WindowBg;
         ForeColor = palette.TextPrimary;
-        _lblStatus.ForeColor = palette.TextSecondary;
         NativeUiHelpers.ApplyThemeRecursive(this, palette);
     }
 }
@@ -234,7 +224,7 @@ public sealed class HardwareInfoView : UserControl, IRefreshableView
         _svc = svc;
         _palette = palette;
         Dock = DockStyle.Fill;
-        Padding = new Padding(16);
+        Padding = new Padding(18, 12, 18, 14);
 
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3 };
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -242,13 +232,11 @@ public sealed class HardwareInfoView : UserControl, IRefreshableView
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
         var bar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(0, 0, 0, 10) };
-        bar.Controls.Add(new Label { Text = "Hardware Information & Diagnostics", Font = new Font("Segoe UI", 15f, FontStyle.Bold), AutoSize = true, Padding = new Padding(0, 0, 16, 0) });
-
-        var btnCollect = NativeUiHelpers.CreateStyledButton("Collect Hardware Info", palette, primary: true);
+        var btnCollect = NativeUiHelpers.CreateStyledButton("Collect Hardware Info", palette, primary: true, height: 32);
         btnCollect.Click += async (_, _) => await CollectAsync();
-        var btnHtml = NativeUiHelpers.CreateStyledButton("Export HTML Report", palette);
+        var btnHtml = NativeUiHelpers.CreateStyledButton("Export HTML Report", palette, height: 32);
         btnHtml.Click += (_, _) => ExportReport(html: true);
-        var btnTxt = NativeUiHelpers.CreateStyledButton("Export TXT Report", palette);
+        var btnTxt = NativeUiHelpers.CreateStyledButton("Export TXT Report", palette, height: 32);
         btnTxt.Click += (_, _) => ExportReport(html: false);
         bar.Controls.AddRange(new Control[] { btnCollect, btnHtml, btnTxt });
         root.Controls.Add(bar, 0, 0);
@@ -259,8 +247,10 @@ public sealed class HardwareInfoView : UserControl, IRefreshableView
         _rtbSummary.BorderStyle = BorderStyle.FixedSingle;
         root.Controls.Add(_rtbSummary, 0, 1);
 
+        _lblStatus.UseMnemonic = false;
         _lblStatus.AutoSize = true;
         _lblStatus.Padding = new Padding(0, 6, 0, 0);
+        _lblStatus.Tag = "secondary";
         _lblStatus.Text = "Click 'Collect Hardware Info' to inspect CPU, GPU, RAM, Motherboard, BIOS, Storage/SMART, and Windows OS.";
         root.Controls.Add(_lblStatus, 0, 2);
 
@@ -270,10 +260,8 @@ public sealed class HardwareInfoView : UserControl, IRefreshableView
 
     public void RefreshView()
     {
-        if (_svc.LastHardwareSnapshot == null)
-            _ = CollectAsync();
-        else
-            RenderSnapshot(_svc.LastHardwareSnapshot);
+        if (_svc.LastHardwareSnapshot == null) _ = CollectAsync();
+        else RenderSnapshot(_svc.LastHardwareSnapshot);
     }
 
     private async Task CollectAsync()
@@ -354,7 +342,6 @@ public sealed class HardwareInfoView : UserControl, IRefreshableView
         _palette = palette;
         BackColor = palette.WindowBg;
         ForeColor = palette.TextPrimary;
-        _lblStatus.ForeColor = palette.TextSecondary;
         NativeUiHelpers.ApplyThemeRecursive(this, palette);
     }
 }

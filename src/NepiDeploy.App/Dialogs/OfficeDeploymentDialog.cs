@@ -156,8 +156,7 @@ public sealed class OfficeDeploymentDialog : Form
             _lblStatus.Text = $"Saved XML to {path}. Ready for ODT /download or /configure.";
         };
 
-        var btnDownloadSource = NativeUiHelpers.CreateStyledButton("Download Full Offline Source (Mode A)", palette, primary: true);
-        btnDownloadSource.Enabled = _svc.Settings.Mode == OperatingMode.PrepareAndDownload;
+        var btnDownloadSource = NativeUiHelpers.CreateStyledButton("Download Full Offline Source", palette, primary: true);
         btnDownloadSource.Click += async (_, _) => await DownloadOfflineSourceAsync(btnDownloadSource);
 
         var btnDeployLocal = NativeUiHelpers.CreateStyledButton("Deploy from Local Source (Offline)", palette);
@@ -237,7 +236,7 @@ public sealed class OfficeDeploymentDialog : Form
         }
         finally
         {
-            btn.Enabled = _svc.Settings.Mode == OperatingMode.PrepareAndDownload;
+            btn.Enabled = true;
         }
     }
 

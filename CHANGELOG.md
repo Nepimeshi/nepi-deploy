@@ -2,14 +2,18 @@
 
 All notable changes to **Nepi Deploy** are documented in this file.
 
+## [1.1.0] — 2026-11-30
+
+### Changed & Added
+- **Unified Modern Rounded-Card Interface:** Replaced separate Online/Offline modes and old-school ListView tables with a single modern dark-charcoal & mint rounded-card Software Library rendered on a lightweight double-buffered GDI+ canvas (~46 MB idle working set, < 2 MB minimized).
+- **Merged Library & Downloads:** Integrated all download controls (`Download`, `Pause`, `Resume`, `Retry`, `Cancel`), `Active Downloads` filter pill, and `Download Selected` footer button directly into the unified Library.
+- **Per-Package MB / GB Size Badges:** Every application displays its exact downloaded/resolved size or approximate estimate in MB/GB, plus combined selected size in the footer.
+- **Color-Coded Inline Progress Bars:** Distinct horizontal progress bars render directly under active package rows (**Blue** = Downloading with live MB/MB, speed & ETA; **Amber** = Paused; **Purple** = Verifying SHA-256 & Authenticode; **Mint Green** = Installing & verifying; **Red** = Failed).
+- **Inline Same-Category Overlap Warnings:** Selecting 2+ competing applications in overlapping categories (Office suites, PDF apps, Browsers, Download Managers, Graphics Drivers, ISO tools) shows non-intrusive red warning text directly above the category card and in the Pre-Installation Summary.
+- **Persistent Selections & Statuses:** Selections, collapsed categories, failed downloads, and install outcomes persist across restarts in `Settings/library-state.json`.
+- **Full `Install on Device` Guided Workflow:** Undownloaded package guard, Pre-Installation Summary with confirmation, sequential verified installation, and Final Installation Report (TXT/HTML/CSV export).
+
 ## [1.0.0] — 2026-11-30
 
 ### Added
-- **Portable Architecture:** Self-contained single-file `NepiDeploy.exe` (.NET 8.0 WinForms) with drive-letter-independent relative storage (`Data/`, `Logs/`, `History/`, `Reports/`, `Settings/`, `PortableApps/`) and Win32 `WM_DEVICECHANGE` USB connect/disconnect handling.
-- **Dual Operating Modes:** Mode A (Prepare & Download) and Mode B (Offline Technician Mode with strict network blocking).
-- **Complete 15-Category Software Catalog (75 Packages):** Office 2013–2024/LTSC & Microsoft 365 (2026 builds), Browsers, PDF, Essential Utilities, Download Managers, Runtimes, Hardware Monitoring, Benchmarks, GPU Drivers (NVIDIA/AMD/Intel), MSI Afterburner & DDU, Network Diagnostics, ISO & Bootable Media, Technician Tools, Nepi DNS (GitHub Releases adapter), and PdaNet+ (separate Windows client + Android APK).
-- **Resumable Download Manager:** Multi-download queue, HTTP `Range` resume, 64 KB streaming to `Data/Temp/*.part`, SHA-256 verification, native Win32 `WinVerifyTrust` Authenticode checks, version retention, and Local Installer Importer.
-- **Sequential Installation Engine & Verification:** Persistent queue across restarts, 10 package-type handlers, Office ODT XML builder & local offline deployer (`AllowCdnFallback="FALSE"`), independent Uninstall Registry / MSI ProductCode / FileVersion / Office C2R / GPU driver verification.
-- **Hardware Detection & Reports:** WMI/Win32 CPU, GPU (with PCI HWID & 64-bit VRAM), RAM (SMBIOS DDR type & DIMM slots), Motherboard/BIOS, Storage & SMART health, Windows OS & Activation, GPU driver compatibility blocker, optional System Restore Point helper, and TXT/HTML/CSV report exporters.
-- **Low-Memory Native Performance:** Dark & Light themes, virtualized catalog view, Low-Memory (`≤ 4 GB`), Balanced (`8 GB`), and Performance (`> 8 GB`) profiles, and working-set trimming (~36 MB idle, < 5 MB minimized).
-- **Support Dialog:** Optional offline-safe cryptocurrency support dialog with one-click copy.
+- Initial portable release with 15 categories (75 packages), Office ODT offline builder, GPU driver manager + DDU Safe Mode workflow, WMI hardware diagnostics, resumable HTTP Range downloader, SHA-256 & Authenticode verification, Nepi DNS GitHub Releases adapter, PdaNet+ Windows + Android APK separation, and optional Support dialog.
