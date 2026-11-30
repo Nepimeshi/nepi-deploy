@@ -35,10 +35,11 @@ public sealed class PackageDetailsDialog : Form
         _palette = palette;
 
         Text = $"{manifest.Name} — Package Details & Actions";
-        Size = new Size(720, 560);
-        MinimumSize = new Size(640, 480);
+        AutoScaleMode = AutoScaleMode.Dpi;
+        ClientSize = new Size(NativeUiHelpers.S(this, 800), NativeUiHelpers.S(this, 600));
+        MinimumSize = new Size(NativeUiHelpers.S(this, 660), NativeUiHelpers.S(this, 480));
         StartPosition = FormStartPosition.CenterParent;
-        FormBorderStyle = FormBorderStyle.FixedDialog;
+        FormBorderStyle = FormBorderStyle.Sizable;
         MaximizeBox = false;
         MinimizeBox = false;
         BackColor = palette.WindowBg;
@@ -46,30 +47,41 @@ public sealed class PackageDetailsDialog : Form
         Font = new Font("Segoe UI", 9.2f);
         NativeUiHelpers.ApplyDarkTitleBar(this, palette.IsDark);
 
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(20), ColumnCount = 1, RowCount = 6 };
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // Title & publisher
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // Status badges
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // Variant/Edition/Copy pickers
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // Action buttons
-        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100)); // Details text
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // Footer close
+        var host = new Panel { Dock = DockStyle.Fill, Padding = new Padding(NativeUiHelpers.S(this, 20)) };
+
+        // Pinned Bottom Close Bar
+        var footer = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Bottom,
+            Height = NativeUiHelpers.S(this, 48),
+            FlowDirection = FlowDirection.RightToLeft,
+            WrapContents = false,
+            Padding = new Padding(0, NativeUiHelpers.S(this, 10), 0, 0)
+        };
+        var btnClose = NativeUiHelpers.CreateStyledButton("Close", palette, primary: true, height: NativeUiHelpers.S(this, 34));
+        btnClose.Click += (_, _) => Close();
+        footer.Controls.Add(btnClose);
+
+        // Top stacked header + badges + pickers + action buttons
+        var topStack = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1, RowCount = 4 };
+        topStack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
         var hdr = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
-        hdr.Controls.Add(NativeUiHelpers.CreateLabel(manifest.Name, 14f, FontStyle.Bold));
+        hdr.Controls.Add(NativeUiHelpers.CreateLabel(manifest.Name, 13.5f, FontStyle.Bold));
         var sub = NativeUiHelpers.CreateLabel($"{manifest.Publisher}  •  {PackageMetadataHelpers.CategoryDisplayName(manifest.Category)}  •  {manifest.PackageType}", 9f);
         sub.Tag = "secondary";
         hdr.Controls.Add(sub);
-        root.Controls.Add(hdr, 0, 0);
+        topStack.Controls.Add(hdr, 0, 0);
 
         var badges = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(0, 8, 0, 10) };
         _lblDlStatus.UseMnemonic = false; _lblDlStatus.AutoSize = true; _lblDlStatus.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
         _lblInstStatus.UseMnemonic = false; _lblInstStatus.AutoSize = true; _lblInstStatus.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
         _lblLicense.UseMnemonic = false; _lblLicense.AutoSize = true; _lblLicense.Font = new Font("Segoe UI", 8.8f);
         badges.Controls.AddRange(new Control[] { _lblDlStatus, _lblInstStatus, _lblLicense });
-        root.Controls.Add(badges, 0, 1);
+        topStack.Controls.Add(badges, 0, 1);
 
         var pickers = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, RowCount = 3, Padding = new Padding(0, 0, 0, 10) };
-        pickers.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 110));
+        pickers.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, NativeUiHelpers.S(this, 125)));
         pickers.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         _cmbVariant.DropDownStyle = ComboBoxStyle.DropDownList; _cmbVariant.Dock = DockStyle.Fill;
         _cmbEdition.DropDownStyle = ComboBoxStyle.DropDownList; _cmbEdition.Dock = DockStyle.Fill;
@@ -77,43 +89,42 @@ public sealed class PackageDetailsDialog : Form
         pickers.Controls.Add(NativeUiHelpers.CreateLabel("Variant / Arch:", 9f), 0, 0); pickers.Controls.Add(_cmbVariant, 1, 0);
         pickers.Controls.Add(NativeUiHelpers.CreateLabel("Edition:", 9f), 0, 1); pickers.Controls.Add(_cmbEdition, 1, 1);
         pickers.Controls.Add(NativeUiHelpers.CreateLabel("USB Package:", 9f), 0, 2); pickers.Controls.Add(_cmbStoredCopy, 1, 2);
-        root.Controls.Add(pickers, 0, 2);
+        topStack.Controls.Add(pickers, 0, 2);
 
-        var actions = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(0, 2, 0, 10) };
-        _btnDownload = NativeUiHelpers.CreateStyledButton("Download Package", palette, primary: true, height: 34);
+        var actions = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = true, Padding = new Padding(0, 2, 0, 10) };
+        int bh = NativeUiHelpers.S(this, 34);
+        _btnDownload = NativeUiHelpers.CreateStyledButton("Download Package", palette, primary: true, height: bh);
         _btnDownload.Click += (_, _) => DownloadOrResume();
 
-        _btnDeviceAction = NativeUiHelpers.CreateStyledButton(PackageMetadataHelpers.ActionButtonLabel(manifest.PackageType), palette, height: 34);
+        _btnDeviceAction = NativeUiHelpers.CreateStyledButton(PackageMetadataHelpers.ActionButtonLabel(manifest.PackageType), palette, height: bh);
         _btnDeviceAction.Click += async (_, _) => await RunDeviceActionAsync();
 
-        var btnImport = NativeUiHelpers.CreateStyledButton("Import Local File", palette, height: 34);
+        var btnImport = NativeUiHelpers.CreateStyledButton("Import Local File", palette, height: bh);
         btnImport.Click += async (_, _) => await ImportLocalAsync();
 
-        var btnCheck = NativeUiHelpers.CreateStyledButton("Check Update", palette, height: 34);
+        var btnCheck = NativeUiHelpers.CreateStyledButton("Check Update", palette, height: bh);
         btnCheck.Click += async (_, _) => await CheckUpdateAsync(btnCheck);
 
-        _btnMountIso = NativeUiHelpers.CreateStyledButton("Mount ISO", palette, height: 34);
+        _btnMountIso = NativeUiHelpers.CreateStyledButton("Mount ISO", palette, height: bh);
         _btnMountIso.Click += async (_, _) => await MountIsoAsync();
 
-        var btnSite = NativeUiHelpers.CreateStyledButton("Official Website", palette, height: 34);
+        var btnSite = NativeUiHelpers.CreateStyledButton("Official Website", palette, height: bh);
         btnSite.Click += (_, _) => OpenOfficialUrl();
 
         actions.Controls.AddRange(new Control[] { _btnDownload, _btnDeviceAction, btnImport, btnCheck, _btnMountIso, btnSite });
-        root.Controls.Add(actions, 0, 3);
+        topStack.Controls.Add(actions, 0, 3);
 
         _rtbInfo.Dock = DockStyle.Fill;
         _rtbInfo.ReadOnly = true;
         _rtbInfo.BorderStyle = BorderStyle.FixedSingle;
         _rtbInfo.Font = new Font("Segoe UI", 9.1f);
-        root.Controls.Add(_rtbInfo, 0, 4);
 
-        var footer = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 10, 0, 0) };
-        var btnClose = NativeUiHelpers.CreateStyledButton("Close", palette, height: 32);
-        btnClose.Click += (_, _) => Close();
-        footer.Controls.Add(btnClose);
-        root.Controls.Add(footer, 0, 5);
-
-        Controls.Add(root);
+        host.Controls.Add(_rtbInfo);
+        host.Controls.Add(topStack);
+        host.Controls.Add(footer);
+        Controls.Add(host);
+        AcceptButton = btnClose;
+        CancelButton = btnClose;
         NativeUiHelpers.ApplyThemeRecursive(this, palette);
         RefreshDetails();
     }

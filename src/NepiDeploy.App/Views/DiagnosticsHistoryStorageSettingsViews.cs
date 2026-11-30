@@ -407,8 +407,8 @@ public sealed class SettingsView : UserControl, IRefreshableView
         card.AutoSize = true;
 
         var grid = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2 };
-        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 250));
-        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 340));
+        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, NativeUiHelpers.S(this, 270)));
+        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, NativeUiHelpers.S(this, 360)));
 
         _cmbTheme.DropDownStyle = ComboBoxStyle.DropDownList;
         _cmbTheme.Items.AddRange(new object[] { "Dark Theme", "Light Theme" });

@@ -24,7 +24,7 @@ public sealed class DriverManagerView : UserControl, IRefreshableView
 
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5 };
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 138));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, NativeUiHelpers.S(this, 165)));
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));

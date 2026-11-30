@@ -47,13 +47,13 @@ public sealed class UnifiedLibraryView : UserControl, IRefreshableView
         _palette = palette;
         _navigateTo = navigateTo;
         Dock = DockStyle.Fill;
-        Padding = new Padding(26, 8, 26, 16);
+        Padding = new Padding(NativeUiHelpers.S(this, 26), NativeUiHelpers.S(this, 8), NativeUiHelpers.S(this, 26), NativeUiHelpers.S(this, 16));
 
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4 };
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 134)); // 0: Hero summary card + progress bar
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));      // 1: Section title + search + filter pills
-        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));  // 2: Rounded category cards canvas (with inline bars)
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 108)); // 3: Bottom rounded Install / Download footer card
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, NativeUiHelpers.S(this, 148))); // 0: Hero summary card + progress bar
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));                               // 1: Section title + search + filter pills
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));                           // 2: Rounded category cards canvas (with inline bars)
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, NativeUiHelpers.S(this, 118))); // 3: Bottom rounded Install / Download footer card
 
         // 0. Hero Summary Card
         _summaryCard = new RoundedSummaryCard(palette) { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 12) };
@@ -88,11 +88,11 @@ public sealed class UnifiedLibraryView : UserControl, IRefreshableView
         sectionBar.Controls.Add(rightMini, 1, 0);
 
         var searchAndPills = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, Padding = new Padding(0, 4, 0, 2) };
-        _txtSearch.Width = 220;
+        _txtSearch.Width = NativeUiHelpers.S(this, 230);
         _txtSearch.BorderStyle = BorderStyle.FixedSingle;
         _txtSearch.Font = new Font("Segoe UI", 9.2f);
         _txtSearch.PlaceholderText = "Search apps or categories...";
-        _txtSearch.Margin = new Padding(0, 2, 10, 2);
+        _txtSearch.Margin = new Padding(0, 2, NativeUiHelpers.S(this, 10), 2);
         _txtSearch.TextChanged += (_, _) => RebuildCanvasData();
         searchAndPills.Controls.Add(_txtSearch);
 
@@ -108,9 +108,10 @@ public sealed class UnifiedLibraryView : UserControl, IRefreshableView
                 UseMnemonic = false,
                 FlatStyle = FlatStyle.Flat,
                 AutoSize = true,
-                Height = 27,
-                Padding = new Padding(8, 0, 8, 0),
-                Margin = new Padding(0, 1, 6, 1),
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Height = NativeUiHelpers.S(this, 28),
+                Padding = new Padding(NativeUiHelpers.S(this, 10), 0, NativeUiHelpers.S(this, 10), 0),
+                Margin = new Padding(0, 1, NativeUiHelpers.S(this, 6), 2),
                 Cursor = Cursors.Hand,
                 Font = new Font("Segoe UI", 8.4f, FontStyle.Bold)
             };
@@ -693,50 +694,62 @@ internal sealed class RoundedSummaryCard : Control
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.Clear(_p.WindowBg);
 
-        var card = new Rectangle(0, 0, Width - 1, Height - 1);
-        NativeUiHelpers.FillRoundedRect(g, card, 14, _p.SurfaceBg, _p.Border);
+        int s(int px) => NativeUiHelpers.S(this, px);
 
-        using var fTitle = new Font("Segoe UI", 11f, FontStyle.Bold);
-        using var fNum = new Font("Segoe UI", 18f, FontStyle.Bold);
-        using var fLbl = new Font("Segoe UI", 8.8f);
-        using var fMini = new Font("Segoe UI", 8.4f, FontStyle.Bold);
+        var card = new Rectangle(0, 0, Width - 1, Height - 1);
+        NativeUiHelpers.FillRoundedRect(g, card, s(14), _p.SurfaceBg, _p.Border);
+
+        using var fTitle = new Font("Segoe UI", 10.8f, FontStyle.Bold);
+        using var fNum = new Font("Segoe UI", 17f, FontStyle.Bold);
+        using var fLbl = new Font("Segoe UI", 8.6f);
+        using var fMini = new Font("Segoe UI", 8.2f, FontStyle.Bold);
 
         string titleText = _activeDownloads > 0 ? $"Software library  •  {_activeDownloads} active transfer(s)" : "Software library";
-        TextRenderer.DrawText(g, titleText, fTitle, new Point(20, 14), _p.TextPrimary, TextFormatFlags.NoPrefix);
+        TextRenderer.DrawText(g, titleText, fTitle, new Point(s(20), s(14)), _p.TextPrimary, TextFormatFlags.NoPrefix);
 
-        int rx = Width - 18;
-        _rcRescan = new Rectangle(rx - 86, 12, 86, 24);
+        // Dynamically measured utility pills so text NEVER clips at any DPI
+        int pillH = s(26);
+        int pillY = s(12);
+        int rx = Width - s(18);
+
+        int wRescan = TextRenderer.MeasureText("Rescan PC", fMini).Width + s(20);
+        _rcRescan = new Rectangle(rx - wRescan, pillY, wRescan, pillH);
         NativeUiHelpers.DrawPill(g, _rcRescan, "Rescan PC", fMini, _p.SurfaceAltBg, _p.TextSecondary);
-        rx -= 94;
+        rx -= wRescan + s(8);
 
-        _rcOdt = new Rectangle(rx - 90, 12, 90, 24);
+        int wOdt = TextRenderer.MeasureText("Office ODT", fMini).Width + s(20);
+        _rcOdt = new Rectangle(rx - wOdt, pillY, wOdt, pillH);
         NativeUiHelpers.DrawPill(g, _rcOdt, "Office ODT", fMini, _p.SurfaceAltBg, _p.TextSecondary);
-        rx -= 98;
+        rx -= wOdt + s(8);
 
         if (!_isAdmin)
         {
-            _rcAdmin = new Rectangle(rx - 104, 12, 104, 24);
+            int wAdmin = TextRenderer.MeasureText("Run as Admin", fMini).Width + s(22);
+            _rcAdmin = new Rectangle(rx - wAdmin, pillY, wAdmin, pillH);
             NativeUiHelpers.DrawPill(g, _rcAdmin, "Run as Admin", fMini, _p.WarningSoftBg, _p.Warning);
         }
         else _rcAdmin = Rectangle.Empty;
 
-        int colW = Math.Max(140, (Width - 40) / 3);
-        DrawStat(g, 20, 44, _available.ToString(), "Available", _p.TextPrimary, fNum, fLbl);
-        DrawStat(g, 20 + colW, 44, _downloaded.ToString(), "Downloaded", _p.Mint, fNum, fLbl);
-        DrawStat(g, 20 + colW * 2, 44, _pending.ToString(), "Pending", _p.Warning, fNum, fLbl);
+        int colW = Math.Max(s(140), (Width - s(40)) / 3);
+        int statY = s(46);
+        int numH = TextRenderer.MeasureText("88", fNum).Height;
+        DrawStat(g, s(20), statY, numH, _available.ToString(), "Available", _p.TextPrimary, fNum, fLbl);
+        DrawStat(g, s(20) + colW, statY, numH, _downloaded.ToString(), "Downloaded", _p.Mint, fNum, fLbl);
+        DrawStat(g, s(20) + colW * 2, statY, numH, _pending.ToString(), "Pending", _p.Warning, fNum, fLbl);
 
-        var barBg = new Rectangle(20, Height - 20, Math.Max(40, Width - 40), 7);
-        NativeUiHelpers.FillRoundedRect(g, barBg, 3, _p.SurfaceAltBg);
+        int barH = s(7);
+        var barBg = new Rectangle(s(20), Height - s(18), Math.Max(40, Width - s(40)), barH);
+        NativeUiHelpers.FillRoundedRect(g, barBg, Math.Max(2, barH / 2), _p.SurfaceAltBg);
         double pct = _available > 0 ? Math.Clamp((double)_downloaded / _available, 0, 1) : 0;
         int fillW = (int)Math.Round(barBg.Width * pct);
-        if (fillW > 6)
-            NativeUiHelpers.FillRoundedRect(g, new Rectangle(barBg.X, barBg.Y, fillW, barBg.Height), 3, _p.Mint);
+        if (fillW > barH)
+            NativeUiHelpers.FillRoundedRect(g, new Rectangle(barBg.X, barBg.Y, fillW, barBg.Height), Math.Max(2, barH / 2), _p.Mint);
     }
 
-    private void DrawStat(Graphics g, int x, int y, string val, string cap, Color valColor, Font fNum, Font fLbl)
+    private void DrawStat(Graphics g, int x, int y, int numH, string val, string cap, Color valColor, Font fNum, Font fLbl)
     {
         TextRenderer.DrawText(g, val, fNum, new Point(x, y), valColor, TextFormatFlags.NoPrefix);
-        TextRenderer.DrawText(g, cap, fLbl, new Point(x, y + 36), _p.TextSecondary, TextFormatFlags.NoPrefix);
+        TextRenderer.DrawText(g, cap, fLbl, new Point(x, y + numH + NativeUiHelpers.S(this, 2)), _p.TextSecondary, TextFormatFlags.NoPrefix);
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
@@ -793,16 +806,18 @@ internal sealed class RoundedInstallFooterCard : Control
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.Clear(_p.WindowBg);
 
-        var card = new Rectangle(0, 0, Width - 1, Height - 1);
-        NativeUiHelpers.FillRoundedRect(g, card, 14, _p.SurfaceBg, _p.Border);
+        int s(int px) => NativeUiHelpers.S(this, px);
 
-        using var fHead = new Font("Segoe UI", 10.5f, FontStyle.Bold);
-        using var fSub = new Font("Segoe UI", 9f);
-        using var fBtn = new Font("Segoe UI", 10.8f, FontStyle.Bold);
+        var card = new Rectangle(0, 0, Width - 1, Height - 1);
+        NativeUiHelpers.FillRoundedRect(g, card, s(14), _p.SurfaceBg, _p.Border);
+
+        using var fHead = new Font("Segoe UI", 10.2f, FontStyle.Bold);
+        using var fSub = new Font("Segoe UI", 8.8f);
+        using var fBtn = new Font("Segoe UI", 10.5f, FontStyle.Bold);
 
         string sizeSuffix = _selected > 0 ? $"  •  {PackageMetadataHelpers.FormatBytes(_selectedBytes)}" : "";
         string leftText = (_selected == 1 ? "1 application selected" : $"{_selected} applications selected") + sizeSuffix;
-        TextRenderer.DrawText(g, leftText, fHead, new Point(18, 12), _p.TextPrimary, TextFormatFlags.NoPrefix);
+        TextRenderer.DrawText(g, leftText, fHead, new Point(s(18), s(12)), _p.TextPrimary, TextFormatFlags.NoPrefix);
 
         string rightText = _installing ? "Installing sequentially..."
             : _selected == 0 ? "Select apps to download or install"
@@ -810,43 +825,47 @@ internal sealed class RoundedInstallFooterCard : Control
             : "Ready to install";
         Color rightColor = _needDownload > 0 ? _p.Warning : (_selected > 0 ? _p.Mint : _p.TextSecondary);
         var sz = TextRenderer.MeasureText(rightText, fSub);
-        TextRenderer.DrawText(g, rightText, fSub, new Point(Width - sz.Width - 18, 14), rightColor, TextFormatFlags.NoPrefix);
+        TextRenderer.DrawText(g, rightText, fSub, new Point(Width - sz.Width - s(18), s(14)), rightColor, TextFormatFlags.NoPrefix);
 
-        // When selected items still need downloading, show a Blue "Download Selected (N)" button beside Mint "Install on Device"
+        int btnY = s(46);
+        int btnH = Math.Max(s(44), Height - btnY - s(16));
+        int padX = s(16);
+
         if (_needDownload > 0 && !_installing)
         {
-            int dlW = Math.Min(260, (Width - 44) / 2);
-            _btnDownloadSelRect = new Rectangle(16, 44, dlW, 48);
-            _btnInstallRect = new Rectangle(16 + dlW + 10, 44, Math.Max(120, Width - 42 - dlW), 48);
+            int dlW = Math.Min(s(280), (Width - padX * 2 - s(10)) / 2);
+            _btnDownloadSelRect = new Rectangle(padX, btnY, dlW, btnH);
+            _btnInstallRect = new Rectangle(padX + dlW + s(10), btnY, Math.Max(s(120), Width - padX * 2 - dlW - s(10)), btnH);
 
-            NativeUiHelpers.FillRoundedRect(g, _btnDownloadSelRect, 10, _hoverDownload ? _p.AccentHover : _p.Accent);
+            NativeUiHelpers.FillRoundedRect(g, _btnDownloadSelRect, s(10), _hoverDownload ? _p.AccentHover : _p.Accent);
             TextRenderer.DrawText(g, $"Download Selected ({_needDownload})", fBtn, _btnDownloadSelRect, _p.MintButtonText, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
         }
         else
         {
             _btnDownloadSelRect = Rectangle.Empty;
-            _btnInstallRect = new Rectangle(16, 44, Math.Max(120, Width - 32), 48);
+            _btnInstallRect = new Rectangle(padX, btnY, Math.Max(s(120), Width - padX * 2), btnH);
         }
 
         Color btnFill = _installing ? _p.SurfaceAltBg : (_hoverInstall ? _p.MintHover : _p.Mint);
         Color btnFg = _installing ? _p.TextSecondary : _p.MintButtonText;
-        NativeUiHelpers.FillRoundedRect(g, _btnInstallRect, 10, btnFill);
+        NativeUiHelpers.FillRoundedRect(g, _btnInstallRect, s(10), btnFill);
 
         string label = _installing ? "Installing on Device..." : "Install on Device";
         var labelSz = TextRenderer.MeasureText(label, fBtn);
-        int totalW = 22 + labelSz.Width;
+        int iconW = s(22);
+        int totalW = iconW + labelSz.Width;
         int startX = _btnInstallRect.X + (_btnInstallRect.Width - totalW) / 2;
         int centerY = _btnInstallRect.Y + _btnInstallRect.Height / 2;
 
         using (var pen = new Pen(btnFg, 1.6f))
         {
-            g.DrawRectangle(pen, startX, centerY - 7, 15, 11);
-            g.DrawLine(pen, startX + 7, centerY - 4, startX + 7, centerY + 1);
-            g.DrawLine(pen, startX + 5, centerY - 1, startX + 7, centerY + 1);
-            g.DrawLine(pen, startX + 9, centerY - 1, startX + 7, centerY + 1);
-            g.DrawLine(pen, startX + 4, centerY + 7, startX + 11, centerY + 7);
+            g.DrawRectangle(pen, startX, centerY - s(7), s(15), s(11));
+            g.DrawLine(pen, startX + s(7), centerY - s(4), startX + s(7), centerY + s(1));
+            g.DrawLine(pen, startX + s(5), centerY - s(1), startX + s(7), centerY + s(1));
+            g.DrawLine(pen, startX + s(9), centerY - s(1), startX + s(7), centerY + s(1));
+            g.DrawLine(pen, startX + s(4), centerY + s(7), startX + s(11), centerY + s(7));
         }
-        TextRenderer.DrawText(g, label, fBtn, new Rectangle(startX + 22, _btnInstallRect.Y, labelSz.Width + 6, _btnInstallRect.Height), btnFg, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+        TextRenderer.DrawText(g, label, fBtn, new Rectangle(startX + iconW, _btnInstallRect.Y, labelSz.Width + s(6), _btnInstallRect.Height), btnFg, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
@@ -877,14 +896,14 @@ internal sealed class RoundedInstallFooterCard : Control
 /// </summary>
 internal sealed class ModernCategoryCardsCanvas : Control
 {
-    private const int CardRadius = 14;
-    private const int CardGap = 14;
-    private const int CardHeaderHeight = 46;
-    private const int OverlapBannerHeight = 24;
-    private const int BaseRowHeight = 40;
-    private const int ProgressBarExtraHeight = 28; // Expands cleanly under row whenever a download or install bar is active!
-    private const int CardBottomPad = 10;
-    private const int ScrollbarWidth = 8;
+    private int CardRadius => NativeUiHelpers.S(this, 14);
+    private int CardGap => NativeUiHelpers.S(this, 14);
+    private int CardHeaderHeight => NativeUiHelpers.S(this, 48);
+    private int OverlapBannerHeight => NativeUiHelpers.S(this, 28);
+    private int BaseRowHeight => NativeUiHelpers.S(this, 44);
+    private int ProgressBarExtraHeight => NativeUiHelpers.S(this, 44);
+    private int CardBottomPad => NativeUiHelpers.S(this, 10);
+    private int ScrollbarWidth => NativeUiHelpers.S(this, 8);
 
     private static readonly Color VerifyingPurple = Color.FromArgb(167, 139, 250);
 
@@ -935,10 +954,10 @@ internal sealed class ModernCategoryCardsCanvas : Control
         Invalidate();
     }
 
-    private static int GetRowHeight(AppRowModel app) =>
+    private int GetRowHeight(AppRowModel app) =>
         app.ProgressBar != null ? BaseRowHeight + ProgressBarExtraHeight : BaseRowHeight;
 
-    private static int GetGroupTotalHeight(CategoryCardModel grp)
+    private int GetGroupTotalHeight(CategoryCardModel grp)
     {
         int warnH = !string.IsNullOrEmpty(grp.OverlapWarningText) ? OverlapBannerHeight : 0;
         int rowsH = grp.IsCollapsed ? 4 : grp.Rows.Sum(GetRowHeight) + CardBottomPad;
@@ -985,18 +1004,19 @@ internal sealed class ModernCategoryCardsCanvas : Control
             return;
         }
 
-        int cardW = Width - ScrollbarWidth - 10;
-        int y = -_scrollY + 2;
+        int s(int px) => NativeUiHelpers.S(this, px);
+        int cardW = Width - ScrollbarWidth - s(10);
+        int y = -_scrollY + s(2);
 
-        using var fCat = new Font("Segoe UI", 10.8f, FontStyle.Bold);
-        using var fApp = new Font("Segoe UI", 9.8f);
+        using var fCat = new Font("Segoe UI", 10.5f, FontStyle.Bold);
+        using var fApp = new Font("Segoe UI", 9.6f);
         using var fMeta = new Font("Segoe UI", 8.2f);
         using var fPill = new Font("Segoe UI", 8.1f, FontStyle.Bold);
 
         foreach (var grp in _groups)
         {
             int warnH = !string.IsNullOrEmpty(grp.OverlapWarningText) ? OverlapBannerHeight : 0;
-            int cardH = CardHeaderHeight + (grp.IsCollapsed ? 4 : grp.Rows.Sum(GetRowHeight) + CardBottomPad);
+            int cardH = CardHeaderHeight + (grp.IsCollapsed ? s(4) : grp.Rows.Sum(GetRowHeight) + CardBottomPad);
             int totalH = warnH + cardH;
             if (y + totalH < -20) { y += totalH + CardGap; continue; }
             if (y > Height + 20) break;
@@ -1004,7 +1024,7 @@ internal sealed class ModernCategoryCardsCanvas : Control
             // Inline red warning text directly above the category card when 2+ overlapping apps are selected!
             if (warnH > 0)
             {
-                var warnRect = new Rectangle(6, y + 2, cardW - 12, OverlapBannerHeight - 4);
+                var warnRect = new Rectangle(s(6), y + s(2), cardW - s(12), OverlapBannerHeight - s(4));
                 TextRenderer.DrawText(g, grp.OverlapWarningText!, fPill, warnRect, _p.Danger, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
                 y += warnH;
             }
@@ -1013,138 +1033,159 @@ internal sealed class ModernCategoryCardsCanvas : Control
             NativeUiHelpers.FillRoundedRect(g, cardRect, CardRadius, _p.SurfaceBg, warnH > 0 ? _p.Danger : _p.Border);
 
             string chev = grp.IsCollapsed ? "▸" : "▾";
-            TextRenderer.DrawText(g, $"{chev}  {grp.Title}", fCat, new Point(18, y + 13), _p.TextPrimary, TextFormatFlags.NoPrefix);
+            var catTitleRect = new Rectangle(s(18), y, Math.Max(s(180), cardW / 2), CardHeaderHeight);
+            TextRenderer.DrawText(g, $"{chev}  {grp.Title}", fCat, catTitleRect, _p.TextPrimary, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
 
-            int rx = cardW - 16;
+            int rx = cardW - s(16);
             bool hasOverlap = warnH > 0;
             string selStr = $"{grp.SelectedCount} selected";
             var selSz = TextRenderer.MeasureText(selStr, fMeta);
             Color selColor = hasOverlap ? _p.Danger : (grp.SelectedCount > 0 ? _p.Mint : _p.TextSecondary);
-            TextRenderer.DrawText(g, selStr, fMeta, new Point(rx - selSz.Width, y + 16), selColor, TextFormatFlags.NoPrefix);
-            rx -= selSz.Width + 14;
+            TextRenderer.DrawText(g, selStr, fMeta, new Rectangle(rx - selSz.Width, y, selSz.Width, CardHeaderHeight), selColor, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+            rx -= selSz.Width + s(14);
 
-            if (cardW > 640)
+            int hdrPillH = s(25);
+            int hdrPillY = y + (CardHeaderHeight - hdrPillH) / 2;
+            if (cardW > s(620))
             {
                 if (grp.SelectedCount > 0)
                 {
-                    var rcClr = new Rectangle(rx - 52, y + 12, 52, 22);
+                    int wClr = TextRenderer.MeasureText("Clear", fMeta).Width + s(18);
+                    var rcClr = new Rectangle(rx - wClr, hdrPillY, wClr, hdrPillH);
                     DrawMiniHeaderAction(g, rcClr, "Clear", fMeta);
                     _hits.Add(new HitTarget(rcClr, HitKind.CatDeselect, grp.Category));
-                    rx -= 58;
+                    rx -= wClr + s(6);
 
-                    var rcDlSel = new Rectangle(rx - 86, y + 12, 86, 22);
+                    int wDlSel = TextRenderer.MeasureText("Download Sel", fMeta).Width + s(18);
+                    var rcDlSel = new Rectangle(rx - wDlSel, hdrPillY, wDlSel, hdrPillH);
                     DrawMiniHeaderAction(g, rcDlSel, "Download Sel", fMeta);
                     _hits.Add(new HitTarget(rcDlSel, HitKind.CatDownloadSelected, grp.Category));
-                    rx -= 92;
+                    rx -= wDlSel + s(6);
                 }
                 if (grp.PendingCount > 0)
                 {
-                    var rcDlMiss = new Rectangle(rx - 108, y + 12, 108, 22);
-                    DrawMiniHeaderAction(g, rcDlMiss, $"Get Missing ({grp.PendingCount})", fMeta);
+                    string lblMiss = $"Get Missing ({grp.PendingCount})";
+                    int wMiss = TextRenderer.MeasureText(lblMiss, fMeta).Width + s(18);
+                    var rcDlMiss = new Rectangle(rx - wMiss, hdrPillY, wMiss, hdrPillH);
+                    DrawMiniHeaderAction(g, rcDlMiss, lblMiss, fMeta);
                     _hits.Add(new HitTarget(rcDlMiss, HitKind.CatDownloadMissing, grp.Category));
-                    rx -= 114;
+                    rx -= wMiss + s(6);
                 }
                 if (grp.DownloadedCount > 0)
                 {
-                    var rcSelDl = new Rectangle(rx - 114, y + 12, 114, 22);
-                    DrawMiniHeaderAction(g, rcSelDl, $"Select Ready ({grp.DownloadedCount})", fMeta);
+                    string lblReady = $"Select Ready ({grp.DownloadedCount})";
+                    int wReady = TextRenderer.MeasureText(lblReady, fMeta).Width + s(18);
+                    var rcSelDl = new Rectangle(rx - wReady, hdrPillY, wReady, hdrPillH);
+                    DrawMiniHeaderAction(g, rcSelDl, lblReady, fMeta);
                     _hits.Add(new HitTarget(rcSelDl, HitKind.CatSelectDownloaded, grp.Category));
-                    rx -= 120;
+                    rx -= wReady + s(6);
                 }
             }
 
-            _hits.Add(new HitTarget(new Rectangle(10, y + 4, Math.Max(140, rx - 16), CardHeaderHeight - 8), HitKind.CategoryHeader, grp.Category));
+            _hits.Add(new HitTarget(new Rectangle(s(10), y + s(4), Math.Max(s(140), rx - s(16)), CardHeaderHeight - s(8)), HitKind.CategoryHeader, grp.Category));
 
             if (!grp.IsCollapsed)
             {
                 int rowY = y + CardHeaderHeight;
+                int pillH = s(26);
+                int circleSz = s(18);
+
                 foreach (var app in grp.Rows)
                 {
                     int rH = GetRowHeight(app);
-                    var rowRect = new Rectangle(10, rowY, cardW - 20, rH - 2);
+                    var rowRect = new Rectangle(s(10), rowY, cardW - s(20), rH - s(2));
                     bool hovered = rowRect.Contains(_mousePos);
                     if (hovered)
-                        NativeUiHelpers.FillRoundedRect(g, rowRect, 8, _p.GridRowHover);
+                        NativeUiHelpers.FillRoundedRect(g, rowRect, s(8), _p.GridRowHover);
 
-                    // Selection circle
-                    NativeUiHelpers.DrawCheckCircle(g, new Rectangle(22, rowY + 10, 18, 18), app.IsSelected, _p);
+                    int rowCenterY = rowY + (BaseRowHeight - circleSz) / 2;
+                    NativeUiHelpers.DrawCheckCircle(g, new Rectangle(s(22), rowCenterY, circleSz, circleSz), app.IsSelected, _p);
 
-                    // App Name + subtle version
-                    TextRenderer.DrawText(g, app.Manifest.Name, fApp, new Point(52, rowY + 9), _p.TextPrimary, TextFormatFlags.NoPrefix);
-                    var nameSz = TextRenderer.MeasureText(app.Manifest.Name, fApp);
+                    int pillY = rowY + (BaseRowHeight - pillH) / 2;
+                    int ax = cardW - s(18);
 
-                    // Right-aligned controls & pills
-                    int ax = cardW - 18;
-
-                    // Details pill
-                    var rcDet = new Rectangle(ax - 54, rowY + 8, 54, 23);
+                    // Details pill (dynamically measured!)
+                    int wDet = TextRenderer.MeasureText("Details", fMeta).Width + s(18);
+                    var rcDet = new Rectangle(ax - wDet, pillY, wDet, pillH);
                     NativeUiHelpers.DrawPill(g, rcDet, "Details", fMeta, hovered ? _p.SurfaceAltBg : _p.SurfaceBg, _p.TextSecondary);
                     _hits.Add(new HitTarget(rcDet, HitKind.AppDetails, app.Manifest));
-                    ax -= 62;
+                    ax -= wDet + s(6);
 
-                    // Inline Pause / Resume / Cancel controls when download is active, paused, or failed!
+                    // Inline Pause / Resume / Cancel controls (dynamically measured!)
                     if (app.ActiveDownloadTask != null)
                     {
                         var st = app.ActiveDownloadTask.Status;
                         if (st is DownloadStatus.Downloading or DownloadStatus.Resolving or DownloadStatus.Queued)
                         {
-                            var rcCan = new Rectangle(ax - 52, rowY + 8, 52, 23);
+                            int wCan = TextRenderer.MeasureText("Cancel", fMeta).Width + s(18);
+                            var rcCan = new Rectangle(ax - wCan, pillY, wCan, pillH);
                             NativeUiHelpers.DrawPill(g, rcCan, "Cancel", fMeta, _p.DangerSoftBg, _p.Danger);
                             _hits.Add(new HitTarget(rcCan, HitKind.AppCancelTask, app.ActiveDownloadTask.TaskId));
-                            ax -= 58;
+                            ax -= wCan + s(6);
 
-                            var rcPau = new Rectangle(ax - 50, rowY + 8, 50, 23);
+                            int wPau = TextRenderer.MeasureText("Pause", fMeta).Width + s(18);
+                            var rcPau = new Rectangle(ax - wPau, pillY, wPau, pillH);
                             NativeUiHelpers.DrawPill(g, rcPau, "Pause", fMeta, _p.WarningSoftBg, _p.Warning);
                             _hits.Add(new HitTarget(rcPau, HitKind.AppPauseTask, app.ActiveDownloadTask.TaskId));
-                            ax -= 56;
+                            ax -= wPau + s(6);
                         }
                         else if (st is DownloadStatus.Paused or DownloadStatus.Failed)
                         {
-                            var rcCan = new Rectangle(ax - 52, rowY + 8, 52, 23);
+                            int wCan = TextRenderer.MeasureText("Cancel", fMeta).Width + s(18);
+                            var rcCan = new Rectangle(ax - wCan, pillY, wCan, pillH);
                             NativeUiHelpers.DrawPill(g, rcCan, "Cancel", fMeta, _p.DangerSoftBg, _p.Danger);
                             _hits.Add(new HitTarget(rcCan, HitKind.AppCancelTask, app.ActiveDownloadTask.TaskId));
-                            ax -= 58;
+                            ax -= wCan + s(6);
 
                             string actLabel = st == DownloadStatus.Paused ? "Resume" : "Retry";
-                            var rcRes = new Rectangle(ax - 56, rowY + 8, 56, 23);
+                            int wRes = TextRenderer.MeasureText(actLabel, fPill).Width + s(18);
+                            var rcRes = new Rectangle(ax - wRes, pillY, wRes, pillH);
                             NativeUiHelpers.DrawPill(g, rcRes, actLabel, fPill, _p.AccentSoftBg, _p.Accent);
                             _hits.Add(new HitTarget(rcRes, HitKind.AppResumeTask, app.ActiveDownloadTask.TaskId));
-                            ax -= 62;
+                            ax -= wRes + s(6);
                         }
                     }
 
-                    // Download Status Pill (clicking "Pending" / "Update Ready" starts download immediately!)
+                    // Download Status Pill
                     var (dlText, dlBg, dlFg) = StyleDownloadPill(app);
-                    int dlW = Math.Max(82, TextRenderer.MeasureText(dlText, fPill).Width + 16);
-                    var rcDl = new Rectangle(ax - dlW, rowY + 8, dlW, 23);
+                    int dlW = TextRenderer.MeasureText(dlText, fPill).Width + s(20);
+                    var rcDl = new Rectangle(ax - dlW, pillY, dlW, pillH);
                     NativeUiHelpers.DrawPill(g, rcDl, dlText, fPill, dlBg, dlFg);
                     if (app.DownloadBadge is UnifiedDownloadBadge.NotDownloaded or UnifiedDownloadBadge.UpdateAvailable)
                         _hits.Add(new HitTarget(rcDl, HitKind.AppQuickDownload, app.Manifest));
-                    ax -= dlW + 8;
+                    ax -= dlW + s(8);
 
-                    // Independent Install Status Pill (when installed/installing/failed/reboot/activation)
+                    // Independent Install Status Pill
                     if (app.InstallBadge != UnifiedInstallBadge.NotInstalled)
                     {
                         var (inText, inBg, inFg) = StyleInstallPill(app.InstallBadge);
-                        int inW = Math.Max(70, TextRenderer.MeasureText(inText, fPill).Width + 14);
-                        var rcIn = new Rectangle(ax - inW, rowY + 8, inW, 23);
+                        int inW = TextRenderer.MeasureText(inText, fPill).Width + s(18);
+                        var rcIn = new Rectangle(ax - inW, pillY, inW, pillH);
                         NativeUiHelpers.DrawPill(g, rcIn, inText, fPill, inBg, inFg);
-                        ax -= inW + 8;
+                        ax -= inW + s(8);
                     }
 
-                    // Package Size Badge (exact MB/GB on disk or ~MB/GB estimated!)
-                    int szW = Math.Max(64, TextRenderer.MeasureText(app.SizeText, fMeta).Width + 14);
-                    var rcSize = new Rectangle(ax - szW, rowY + 8, szW, 23);
+                    // Package Size Badge (MB / GB)
+                    int szW = TextRenderer.MeasureText(app.SizeText, fMeta).Width + s(18);
+                    var rcSize = new Rectangle(ax - szW, pillY, szW, pillH);
                     NativeUiHelpers.DrawPill(g, rcSize, app.SizeText, fMeta, _p.SurfaceAltBg, app.IsEstimatedSize ? _p.TextSecondary : _p.TextPrimary);
-                    ax -= szW + 8;
+                    ax -= szW + s(10);
 
-                    // Subtle version after name if there's clean breathing room
-                    int verX = 56 + nameSz.Width;
-                    if (verX + 80 < ax)
-                        TextRenderer.DrawText(g, $"v{app.VersionText}", fMeta, new Point(verX, rowY + 12), _p.TextSecondary, TextFormatFlags.NoPrefix);
+                    // App Name + optional version bounded strictly to remaining left width (NEVER collides with pills!)
+                    int nameX = s(52);
+                    int availNameW = Math.Max(s(100), ax - nameX);
+                    var nameSz = TextRenderer.MeasureText(app.Manifest.Name, fApp);
+                    var nameRect = new Rectangle(nameX, rowY, Math.Min(nameSz.Width + s(4), availNameW), BaseRowHeight);
+                    TextRenderer.DrawText(g, app.Manifest.Name, fApp, nameRect, _p.TextPrimary, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
 
-                    // Left click region toggles selection circle
-                    _hits.Add(new HitTarget(new Rectangle(12, rowY, Math.Max(100, ax - 16), BaseRowHeight - 2), HitKind.AppToggleRow, app.Manifest));
+                    int verX = nameX + nameSz.Width + s(8);
+                    int availVerW = ax - verX;
+                    if (availVerW > s(55))
+                    {
+                        TextRenderer.DrawText(g, $"v{app.VersionText}", fMeta, new Rectangle(verX, rowY, availVerW, BaseRowHeight), _p.TextSecondary, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+                    }
+
+                    _hits.Add(new HitTarget(new Rectangle(s(12), rowY, Math.Max(s(100), ax - s(16)), BaseRowHeight - s(2)), HitKind.AppToggleRow, app.Manifest));
 
                     // --- COLOR-CODED PROGRESS BAR DIRECTLY UNDER THE PACKAGE ROW ---
                     if (app.ProgressBar != null)
@@ -1161,22 +1202,22 @@ internal sealed class ModernCategoryCardsCanvas : Control
                             _ => _p.Accent
                         };
 
-                        int barX = 52;
-                        int barW = Math.Max(120, cardW - 76);
-                        int trackY = rowY + BaseRowHeight - 2;
+                        int barX = s(52);
+                        int barW = Math.Max(s(120), cardW - s(76));
+                        int barH = s(6);
+                        int trackY = rowY + BaseRowHeight + s(2);
 
-                        // Smooth rounded progress track + colored fill
-                        var trackRect = new Rectangle(barX, trackY, barW, 6);
-                        NativeUiHelpers.FillRoundedRect(g, trackRect, 3, _p.SurfaceAltBg);
+                        var trackRect = new Rectangle(barX, trackY, barW, barH);
+                        NativeUiHelpers.FillRoundedRect(g, trackRect, Math.Max(2, barH / 2), _p.SurfaceAltBg);
 
                         double clampedPct = Math.Clamp(pb.Percent, 0, 100);
                         int fillW = (int)Math.Round(barW * (clampedPct / 100.0));
-                        if (fillW > 5)
-                            NativeUiHelpers.FillRoundedRect(g, new Rectangle(barX, trackY, fillW, 6), 3, barColor);
+                        if (fillW > barH)
+                            NativeUiHelpers.FillRoundedRect(g, new Rectangle(barX, trackY, fillW, barH), Math.Max(2, barH / 2), barColor);
 
-                        // Caption directly below the colored bar
-                        var capRect = new Rectangle(barX, trackY + 7, barW, 16);
-                        TextRenderer.DrawText(g, pb.Caption, fMeta, capRect, barColor, TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+                        int capH = ProgressBarExtraHeight - barH - s(8);
+                        var capRect = new Rectangle(barX, trackY + barH + s(3), barW, Math.Max(s(22), capH));
+                        TextRenderer.DrawText(g, pb.Caption, fMeta, capRect, barColor, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
                     }
 
                     rowY += rH;

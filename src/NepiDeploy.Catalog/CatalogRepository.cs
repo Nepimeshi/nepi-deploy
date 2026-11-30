@@ -30,6 +30,12 @@ public sealed class CatalogRepository
         PropertyNameCaseInsensitive = true
     };
 
+    /// <summary>
+    /// Increment whenever built-in package download adapters or manifest definitions are upgraded
+    /// so existing portable installs refresh built-in JSON manifests automatically while keeping custom user manifests intact.
+    /// </summary>
+    public const int BuiltInCatalogRevision = 2;
+
     private readonly PortableStorageManager _storage;
     private readonly Dictionary<string, PackageManifest> _manifestCache = new(StringComparer.OrdinalIgnoreCase);
     private List<string> _catalogIndexIds = new();
@@ -56,11 +62,19 @@ public sealed class CatalogRepository
         Directory.CreateDirectory(_storage.CatalogDirectory);
         var builtIn = BuiltInCatalogDefinitions.BuildAll();
 
-        // Seed missing JSON manifests to Data/Catalog/ without overwriting user-customized manifests
+        var revMarkerPath = Path.Combine(_storage.CatalogDirectory, ".catalog-revision");
+        int storedRev = 0;
+        if (File.Exists(revMarkerPath))
+        {
+            int.TryParse(File.ReadAllText(revMarkerPath).Trim(), out storedRev);
+        }
+        bool refreshBuiltIn = storedRev < BuiltInCatalogRevision;
+
+        // Seed missing JSON manifests (or upgrade built-in manifests when catalog revision advances)
         foreach (var manifest in builtIn)
         {
             var filePath = GetManifestFilePath(manifest.Id);
-            if (!File.Exists(filePath))
+            if (!File.Exists(filePath) || refreshBuiltIn)
             {
                 try
                 {
@@ -72,6 +86,11 @@ public sealed class CatalogRepository
                 }
             }
             _manifestCache[manifest.Id] = manifest;
+        }
+
+        if (refreshBuiltIn)
+        {
+            try { File.WriteAllText(revMarkerPath, BuiltInCatalogRevision.ToString()); } catch { }
         }
 
         // Load any custom or updated JSON manifests from Data/Catalog/

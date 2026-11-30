@@ -27,11 +27,14 @@ public sealed class OfficeDeploymentDialog : Form
     {
         _svc = svc;
         Text = "Microsoft Office Offline Deployment Builder (Official ODT)";
-        Size = new Size(760, 590);
+        AutoScaleMode = AutoScaleMode.Dpi;
+        ClientSize = new Size(NativeUiHelpers.S(this, 860), NativeUiHelpers.S(this, 620));
+        MinimumSize = new Size(NativeUiHelpers.S(this, 720), NativeUiHelpers.S(this, 500));
         StartPosition = FormStartPosition.CenterParent;
+        FormBorderStyle = FormBorderStyle.Sizable;
         BackColor = palette.WindowBg;
         ForeColor = palette.TextPrimary;
-        Font = new Font("Segoe UI", 9.5f);
+        Font = new Font("Segoe UI", 9.2f);
 
         NativeUiHelpers.ApplyDarkTitleBar(this, palette.IsDark);
 

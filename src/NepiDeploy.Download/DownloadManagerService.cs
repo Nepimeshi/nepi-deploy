@@ -27,6 +27,8 @@ public sealed class DownloadQueueItem
     public string? Edition { get; set; }
     public string Version { get; set; } = "Resolving...";
     public string? DownloadUrl { get; set; }
+    public string? CustomUserAgent { get; set; }
+    public string? RefererUrl { get; set; }
     public string? FileName { get; set; }
     public string? TempPartPath { get; set; }
     public string? AuthoritativeSha256 { get; set; }
@@ -55,6 +57,13 @@ public sealed class SourceAdapterRegistry
     {
         Register(new DirectUrlAdapter());
         Register(new GitHubReleaseAdapter());
+        Register(new CrystalMarkOfficialAdapter());
+        Register(new TechPowerUpGpuZAdapter());
+        Register(new FurMarkOfficialAdapter());
+        Register(new MemTest86OfficialAdapter());
+        Register(new Memtest86PlusOfficialAdapter());
+        Register(new WingetManifestAdapter());
+        Register(new RegexOfficialPageAdapter());
         Register(new MozillaFirefoxAdapter());
         Register(new AdoptiumTemurinAdapter());
         Register(new PdaNetOfficialAdapter());
@@ -117,10 +126,11 @@ public sealed class DownloadManagerService : IDisposable
         var handler = customHandler ?? new HttpClientHandler
         {
             AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate,
-            AllowAutoRedirect = true
+            AllowAutoRedirect = true,
+            MaxAutomaticRedirections = 12
         };
         _http = new HttpClient(handler) { Timeout = TimeSpan.FromMinutes(30) };
-        _http.DefaultRequestHeaders.UserAgent.ParseAdd("NepiDeploy/1.0 (+https://github.com/Nepimeshi)");
+        _http.DefaultRequestHeaders.UserAgent.ParseAdd("NepiDeploy/1.1 (+https://github.com/Nepimeshi/nepi-deploy)");
 
         _currentConcurrency = Math.Max(1, settingsAccessor().MaxConcurrentDownloads);
         _concurrencyGate = new SemaphoreSlim(_currentConcurrency, _currentConcurrency);
@@ -359,6 +369,8 @@ public sealed class DownloadManagerService : IDisposable
                 }
 
                 item.DownloadUrl = resolved.DownloadUrl;
+                item.CustomUserAgent = resolved.CustomUserAgent;
+                item.RefererUrl = resolved.RefererUrl;
                 item.FileName = resolved.FileName;
                 item.Version = resolved.Version;
                 item.AuthoritativeSha256 = resolved.AuthoritativeSha256;
@@ -390,6 +402,7 @@ public sealed class DownloadManagerService : IDisposable
             long existingOffset = File.Exists(item.TempPartPath) ? new FileInfo(item.TempPartPath).Length : 0;
 
             using var req = new HttpRequestMessage(HttpMethod.Get, item.DownloadUrl);
+            ApplyRequestHeaders(req, item.CustomUserAgent, item.RefererUrl);
             if (existingOffset > 0)
             {
                 req.Headers.Range = new RangeHeaderValue(existingOffset, null);
@@ -416,7 +429,18 @@ public sealed class DownloadManagerService : IDisposable
             }
             else
             {
-                resp.EnsureSuccessStatusCode();
+                EnsureSuccessStatusWithFriendlyMessage(resp, item.PackageName);
+                EnsureNotHtmlResponse(resp, item.FileName);
+
+                // Upgrade generic placeholder filename from Content-Disposition when provided
+                var cdName = resp.Content.Headers.ContentDisposition?.FileNameStar
+                          ?? resp.Content.Headers.ContentDisposition?.FileName?.Trim('"');
+                if (!string.IsNullOrWhiteSpace(cdName) && cdName.Contains('.') &&
+                    (string.IsNullOrWhiteSpace(item.FileName) || !item.FileName.Contains('.')))
+                {
+                    item.FileName = PortableStorageManager.SanitizeFileName(cdName);
+                }
+
                 var contentLen = resp.Content.Headers.ContentLength ?? 0;
                 item.TotalBytes = resumed ? existingOffset + contentLen : (contentLen > 0 ? contentLen : item.TotalBytes);
 
@@ -435,10 +459,22 @@ public sealed class DownloadManagerService : IDisposable
                 var sw = Stopwatch.StartNew();
                 long sessionBytes = 0;
                 long lastNotifyMs = 0;
+                bool checkedLeadingBytes = resumed;
 
                 int read;
                 while ((read = await netStream.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
                 {
+                    if (!checkedLeadingBytes)
+                    {
+                        checkedLeadingBytes = true;
+                        if (LooksLikeHtmlPayload(buffer.AsSpan(0, read)))
+                        {
+                            await fs.DisposeAsync().ConfigureAwait(false);
+                            try { File.Delete(item.TempPartPath); } catch { }
+                            throw new InvalidDataException($"Server returned an HTML error or download page instead of '{item.FileName}'. Download aborted.");
+                        }
+                    }
+
                     await fs.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
                     item.BytesDownloaded += read;
                     sessionBytes += read;
@@ -459,10 +495,12 @@ public sealed class DownloadManagerService : IDisposable
                 await fs.FlushAsync(ct).ConfigureAwait(false);
             }
 
-            // Step 3: Verify SHA-256 & Authenticode before promoting from Temp to permanent Packages folder
+            // Step 3: Validate binary structure, SHA-256 & Authenticode before promoting from Temp to permanent Packages folder
             item.Status = DownloadStatus.Verifying;
-            item.StatusMessage = "Verifying SHA-256 & digital signature...";
+            item.StatusMessage = "Verifying file integrity, SHA-256 & digital signature...";
             Notify(item);
+
+            ValidateDownloadedBinaryPayload(item.TempPartPath, item.FileName ?? string.Empty);
 
             var verify = await FileVerificationService.VerifyFileAsync(
                 item.TempPartPath,
@@ -470,7 +508,8 @@ public sealed class DownloadManagerService : IDisposable
                 expectedPublisherHint: manifest.ExpectedSignaturePublisher,
                 checkAuthenticode: settings.VerifyAuthenticodeSignatures && manifest.ExpectAuthenticodeSignature,
                 offlineMode: false,
-                ct: ct).ConfigureAwait(false);
+                ct: ct,
+                logicalFileName: item.FileName).ConfigureAwait(false);
 
             if (verify.Sha256Matched == false)
             {
@@ -549,6 +588,174 @@ public sealed class DownloadManagerService : IDisposable
             _activeCts.TryRemove(item.TaskId, out _);
             cts.Dispose();
             if (acquired) gate.Release();
+        }
+    }
+
+    /// <summary>
+    /// Validates a resolved download URL via HTTP HEAD (with Range: bytes=0-0 GET fallback)
+    /// without downloading the full payload. Confirms HTTP 2xx, non-HTML content type, and plausible size.
+    /// </summary>
+    public async Task<(bool Ok, HttpStatusCode StatusCode, string? ContentType, long? ContentLength, string Message)> ValidateResolvedAssetHeadersAsync(
+        ResolvedDownloadAsset asset, CancellationToken ct = default)
+    {
+        EnsureOnlineModeAllowed();
+        if (!asset.CanAutoDownload || string.IsNullOrWhiteSpace(asset.DownloadUrl))
+            return (false, 0, null, null, asset.GuidanceMessage ?? "Manual download only.");
+
+        using var headReq = new HttpRequestMessage(HttpMethod.Head, asset.DownloadUrl);
+        ApplyRequestHeaders(headReq, asset.CustomUserAgent, asset.RefererUrl);
+
+        try
+        {
+            using var headResp = await _http.SendAsync(headReq, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+            if (headResp.IsSuccessStatusCode)
+            {
+                var mediaType = headResp.Content.Headers.ContentType?.MediaType;
+                if (IsHtmlMediaType(mediaType) && IsExpectedBinaryExtension(asset.FileName))
+                    return (false, headResp.StatusCode, mediaType, headResp.Content.Headers.ContentLength, $"HTML page returned ({mediaType}) instead of binary.");
+                return (true, headResp.StatusCode, mediaType, headResp.Content.Headers.ContentLength ?? asset.ExpectedSizeBytes, "OK (HEAD)");
+            }
+        }
+        catch
+        {
+            // Fall through to Range GET check (some CDNs reject HEAD with 403/405)
+        }
+
+        using var getReq = new HttpRequestMessage(HttpMethod.Get, asset.DownloadUrl);
+        ApplyRequestHeaders(getReq, asset.CustomUserAgent, asset.RefererUrl);
+        getReq.Headers.Range = new RangeHeaderValue(0, 63);
+
+        using var getResp = await _http.SendAsync(getReq, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+        var getMedia = getResp.Content.Headers.ContentType?.MediaType;
+        var totalLen = getResp.Content.Headers.ContentRange?.Length ?? getResp.Content.Headers.ContentLength ?? asset.ExpectedSizeBytes;
+
+        if (!getResp.IsSuccessStatusCode)
+            return (false, getResp.StatusCode, getMedia, totalLen, $"HTTP {(int)getResp.StatusCode} {getResp.ReasonPhrase}");
+
+        if (IsHtmlMediaType(getMedia) && IsExpectedBinaryExtension(asset.FileName))
+            return (false, getResp.StatusCode, getMedia, totalLen, $"HTML page returned ({getMedia}) instead of binary.");
+
+        var sample = new byte[64];
+        await using var s = await getResp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+        int read = await s.ReadAsync(sample, ct).ConfigureAwait(false);
+        if (read > 0 && LooksLikeHtmlPayload(sample.AsSpan(0, read)))
+            return (false, getResp.StatusCode, getMedia, totalLen, "Response body begins with HTML markup instead of binary.");
+
+        return (true, getResp.StatusCode, getMedia, totalLen, "OK (Range GET)");
+    }
+
+    private static void ApplyRequestHeaders(HttpRequestMessage req, string? customUserAgent, string? refererUrl)
+    {
+        if (!string.IsNullOrWhiteSpace(customUserAgent))
+        {
+            req.Headers.UserAgent.Clear();
+            req.Headers.TryAddWithoutValidation("User-Agent", customUserAgent);
+        }
+        if (!string.IsNullOrWhiteSpace(refererUrl) && Uri.TryCreate(refererUrl, UriKind.Absolute, out var refUri))
+        {
+            req.Headers.Referrer = refUri;
+        }
+    }
+
+    private static void EnsureSuccessStatusWithFriendlyMessage(HttpResponseMessage resp, string packageName)
+    {
+        if (resp.IsSuccessStatusCode) return;
+
+        int code = (int)resp.StatusCode;
+        string msg = resp.StatusCode switch
+        {
+            HttpStatusCode.Forbidden => $"HTTP 403 Forbidden from publisher server for {packageName}. The server blocked automated access — open the official website to download and use Import Local.",
+            HttpStatusCode.NotFound => $"HTTP 404 Not Found for {packageName}. Upstream release URL changed or was removed by the publisher.",
+            HttpStatusCode.TooManyRequests => $"HTTP 429 Too Many Requests for {packageName}. Publisher/API rate limit reached — wait briefly and click Retry.",
+            _ when code >= 500 => $"HTTP {code} Server Error for {packageName}. Publisher download mirror is temporarily unavailable — click Retry shortly.",
+            _ => $"HTTP {code} ({resp.ReasonPhrase}) while downloading {packageName}."
+        };
+        throw new HttpRequestException(msg, null, resp.StatusCode);
+    }
+
+    private static bool IsHtmlMediaType(string? mediaType) =>
+        !string.IsNullOrWhiteSpace(mediaType) &&
+        (mediaType.Equals("text/html", StringComparison.OrdinalIgnoreCase) ||
+         mediaType.Equals("application/xhtml+xml", StringComparison.OrdinalIgnoreCase));
+
+    private static bool IsExpectedBinaryExtension(string? fileName)
+    {
+        if (string.IsNullOrWhiteSpace(fileName)) return true;
+        var ext = Path.GetExtension(fileName);
+        return ext.Equals(".exe", StringComparison.OrdinalIgnoreCase)
+            || ext.Equals(".msi", StringComparison.OrdinalIgnoreCase)
+            || ext.Equals(".zip", StringComparison.OrdinalIgnoreCase)
+            || ext.Equals(".iso", StringComparison.OrdinalIgnoreCase)
+            || ext.Equals(".apk", StringComparison.OrdinalIgnoreCase)
+            || ext.Equals(".msixbundle", StringComparison.OrdinalIgnoreCase)
+            || ext.Equals(".7z", StringComparison.OrdinalIgnoreCase)
+            || ext.Equals(".cab", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static void EnsureNotHtmlResponse(HttpResponseMessage resp, string? fileName)
+    {
+        var mediaType = resp.Content.Headers.ContentType?.MediaType;
+        if (IsHtmlMediaType(mediaType) && IsExpectedBinaryExtension(fileName))
+        {
+            throw new InvalidDataException(
+                $"Server returned an HTML web page ({mediaType}) instead of '{fileName}'. Aborted to prevent saving a corrupted installer.");
+        }
+    }
+
+    private static bool LooksLikeHtmlPayload(ReadOnlySpan<byte> bytes)
+    {
+        int i = 0;
+        // Skip UTF-8 BOM and leading whitespace
+        if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF) i = 3;
+        while (i < bytes.Length && (bytes[i] == (byte)' ' || bytes[i] == (byte)'\t' || bytes[i] == (byte)'\r' || bytes[i] == (byte)'\n'))
+            i++;
+
+        var slice = bytes[i..];
+        if (slice.Length < 5) return false;
+
+        string head = System.Text.Encoding.ASCII.GetString(slice[..Math.Min(32, slice.Length)]);
+        return head.StartsWith("<!DOCTYPE html", StringComparison.OrdinalIgnoreCase)
+            || head.StartsWith("<html", StringComparison.OrdinalIgnoreCase)
+            || head.StartsWith("<head", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static void ValidateDownloadedBinaryPayload(string filePath, string logicalFileName)
+    {
+        var fi = new FileInfo(filePath);
+        if (!fi.Exists || fi.Length == 0)
+            throw new InvalidDataException($"Downloaded file '{logicalFileName}' is empty.");
+
+        var ext = Path.GetExtension(logicalFileName).ToLowerInvariant();
+        if (IsExpectedBinaryExtension(logicalFileName) && fi.Length < 4096)
+        {
+            try { File.Delete(filePath); } catch { }
+            throw new InvalidDataException($"Downloaded file '{logicalFileName}' is unexpectedly small ({fi.Length} bytes) and was rejected.");
+        }
+
+        byte[] header = new byte[Math.Min(64, fi.Length)];
+        using (var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            _ = fs.Read(header, 0, header.Length);
+        }
+
+        if (LooksLikeHtmlPayload(header))
+        {
+            try { File.Delete(filePath); } catch { }
+            throw new InvalidDataException($"Downloaded file '{logicalFileName}' contains HTML markup instead of a valid package binary.");
+        }
+
+        bool validMagic = ext switch
+        {
+            ".exe" => header.Length >= 2 && header[0] == (byte)'M' && header[1] == (byte)'Z',
+            ".zip" or ".apk" or ".msixbundle" => header.Length >= 2 && header[0] == (byte)'P' && header[1] == (byte)'K',
+            ".msi" => header.Length >= 4 && header[0] == 0xD0 && header[1] == 0xCF && header[2] == 0x11 && header[3] == 0xE0,
+            _ => true
+        };
+
+        if (!validMagic)
+        {
+            try { File.Delete(filePath); } catch { }
+            throw new InvalidDataException($"Downloaded file '{logicalFileName}' failed binary header validation for '{ext}' packages.");
         }
     }
 

@@ -9,7 +9,8 @@
     <RootNamespace>NepiDeploy.App</RootNamespace>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>1.1.0</Version>
+    <ApplicationIcon>Assets\NepiDeploy.ico</ApplicationIcon>
+    <Version>1.2.0</Version>
     <Product>Nepi Deploy</Product>
     <Company>Nepi Deploy Technician Suite</Company>
     <Description>Portable Offline Software Deployment Manager and PC Technician Toolkit</Description>
@@ -23,5 +24,9 @@
     <ProjectReference Include="..\NepiDeploy.Install\NepiDeploy.Install.csproj" />
     <ProjectReference Include="..\NepiDeploy.Hardware\NepiDeploy.Hardware.csproj" />
     <ProjectReference Include="..\NepiDeploy.Reporting\NepiDeploy.Reporting.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Assets\NepiDeploy.ico" LogicalName="NepiDeploy.Assets.NepiDeploy.ico" />
+    <EmbeddedResource Include="Assets\NepiDeploy.png" LogicalName="NepiDeploy.Assets.NepiDeploy.png" />
   </ItemGroup>
 </Project>

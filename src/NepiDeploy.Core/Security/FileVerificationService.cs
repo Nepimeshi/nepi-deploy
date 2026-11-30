@@ -92,7 +92,8 @@ public static class FileVerificationService
         string? expectedPublisherHint = null,
         bool checkAuthenticode = true,
         bool offlineMode = false,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        string? logicalFileName = null)
     {
         var result = new FileVerificationResult { FilePath = filePath };
         if (!File.Exists(filePath))
@@ -116,7 +117,7 @@ public static class FileVerificationService
             }
         }
 
-        var ext = Path.GetExtension(filePath).ToLowerInvariant();
+        var ext = Path.GetExtension(string.IsNullOrWhiteSpace(logicalFileName) ? filePath : logicalFileName).ToLowerInvariant();
         bool isSignableWindowsBinary = ext is ".exe" or ".msi" or ".msix" or ".cab" or ".dll" or ".ps1" or ".cat";
 
         if (checkAuthenticode && isSignableWindowsBinary)

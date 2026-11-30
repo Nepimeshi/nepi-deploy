@@ -4,8 +4,8 @@ using NepiDeploy.App.Theme;
 namespace NepiDeploy.App.Dialogs;
 
 /// <summary>
-/// Optional, completely offline-safe Support / Donation dialog with exact cryptocurrency addresses
-/// and one-click clipboard copy. Never makes network calls or displays intrusive prompts.
+/// High-DPI-safe Support / Donation dialog using Dock-first layout and a spacious modern DataGridView
+/// so all 5 cryptocurrency networks, full receiving addresses, and Copy buttons render cleanly at any DPI.
 /// </summary>
 public sealed class SupportDialog : Form
 {
@@ -23,149 +23,125 @@ public sealed class SupportDialog : Form
     public SupportDialog(ThemePalette palette)
     {
         Text = "Support Nepi Deploy";
-        Size = new Size(760, 460);
-        MinimumSize = new Size(700, 420);
+        AutoScaleMode = AutoScaleMode.Dpi;
+        ClientSize = new Size(NativeUiHelpers.S(this, 860), NativeUiHelpers.S(this, 490));
+        MinimumSize = new Size(NativeUiHelpers.S(this, 720), NativeUiHelpers.S(this, 420));
         StartPosition = FormStartPosition.CenterParent;
-        FormBorderStyle = FormBorderStyle.FixedDialog;
+        FormBorderStyle = FormBorderStyle.Sizable;
         MaximizeBox = false;
         MinimizeBox = false;
         BackColor = palette.WindowBg;
         ForeColor = palette.TextPrimary;
-        Font = new Font("Segoe UI", 9.5f);
-
+        Font = new Font("Segoe UI", 9.2f);
         NativeUiHelpers.ApplyDarkTitleBar(this, palette.IsDark);
 
-        var root = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            Padding = new Padding(18),
-            ColumnCount = 1,
-            RowCount = 5
-        };
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        int pad = NativeUiHelpers.S(this, 20);
+        var host = new Panel { Dock = DockStyle.Fill, Padding = new Padding(pad) };
 
-        var title = new Label
-        {
-            Text = "Support Nepi Deploy Development",
-            Font = new Font("Segoe UI", 13.5f, FontStyle.Bold),
-            AutoSize = true
-        };
-        root.Controls.Add(title, 0, 0);
+        // Bottom: Feedback + Action Buttons (always pinned & visible!)
+        var bottomWrap = new Panel { Dock = DockStyle.Bottom, Height = NativeUiHelpers.S(this, 78) };
 
-        var intro = new Label
-        {
-            Text = "Nepi Deploy is built for PC technicians and IT support workflows. If it saves you time in the field, optional cryptocurrency contributions help maintain catalog adapters, updates, and testing.\nAlways double-check the exact network before sending.",
-            AutoSize = true,
-            MaximumSize = new Size(700, 0),
-            ForeColor = palette.TextSecondary,
-            Padding = new Padding(0, 6, 0, 12)
-        };
-        root.Controls.Add(intro, 0, 1);
-
-        var grid = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 4,
-            RowCount = SupportWallets.Length + 1,
-            CellBorderStyle = TableLayoutPanelCellBorderStyle.Single,
-            BackColor = palette.SurfaceBg
-        };
-        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 62));
-        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 185));
-        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 88));
-
-        AddHeaderCell(grid, "Asset", 0, palette);
-        AddHeaderCell(grid, "Network", 1, palette);
-        AddHeaderCell(grid, "Receiving Address", 2, palette);
-        AddHeaderCell(grid, "Action", 3, palette);
-
-        for (int i = 0; i < SupportWallets.Length; i++)
-        {
-            var (coin, network, addr) = SupportWallets[i];
-            int row = i + 1;
-            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
-
-            grid.Controls.Add(new Label
-            {
-                Text = coin,
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-                Dock = DockStyle.Fill,
-                TextAlign = ContentAlignment.MiddleLeft,
-                Padding = new Padding(8, 0, 0, 0)
-            }, 0, row);
-
-            grid.Controls.Add(new Label
-            {
-                Text = network,
-                Dock = DockStyle.Fill,
-                TextAlign = ContentAlignment.MiddleLeft,
-                Padding = new Padding(8, 0, 0, 0),
-                ForeColor = palette.TextSecondary
-            }, 1, row);
-
-            var txtAddr = new TextBox
-            {
-                Text = addr,
-                ReadOnly = true,
-                BorderStyle = BorderStyle.None,
-                Dock = DockStyle.Fill,
-                Font = new Font("Consolas", 9.2f),
-                BackColor = palette.SurfaceBg,
-                ForeColor = palette.TextPrimary,
-                Margin = new Padding(8, 12, 8, 6)
-            };
-            grid.Controls.Add(txtAddr, 2, row);
-
-            var btnCopy = NativeUiHelpers.CreateStyledButton("Copy", palette, width: 74);
-            btnCopy.Height = 28;
-            btnCopy.Margin = new Padding(6, 6, 6, 6);
-            btnCopy.Click += (_, _) =>
-            {
-                Clipboard.SetText(addr);
-                _lblFeedback.Text = $"Copied {coin} ({network}) address to clipboard.";
-                _lblFeedback.ForeColor = palette.Success;
-            };
-            grid.Controls.Add(btnCopy, 3, row);
-        }
-
-        root.Controls.Add(grid, 0, 2);
-
-        _lblFeedback.Text = "Click Copy next to any address to copy it safely to your clipboard.";
-        _lblFeedback.AutoSize = true;
+        _lblFeedback.Text = "Click Copy on any row to copy the exact receiving address to your clipboard.";
+        _lblFeedback.UseMnemonic = false;
+        _lblFeedback.Dock = DockStyle.Top;
+        _lblFeedback.Height = NativeUiHelpers.S(this, 26);
         _lblFeedback.ForeColor = palette.TextSecondary;
-        _lblFeedback.Padding = new Padding(0, 10, 0, 8);
-        root.Controls.Add(_lblFeedback, 0, 3);
+        _lblFeedback.TextAlign = ContentAlignment.MiddleLeft;
 
-        var footer = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, FlowDirection = FlowDirection.RightToLeft };
-        var btnClose = NativeUiHelpers.CreateStyledButton("Close", palette, primary: true);
+        var btnBar = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Bottom,
+            Height = NativeUiHelpers.S(this, 44),
+            FlowDirection = FlowDirection.RightToLeft,
+            WrapContents = false,
+            Padding = new Padding(0, NativeUiHelpers.S(this, 4), 0, 0)
+        };
+        var btnClose = NativeUiHelpers.CreateStyledButton("Close", palette, primary: true, height: NativeUiHelpers.S(this, 36));
+        btnClose.Margin = new Padding(NativeUiHelpers.S(this, 10), 0, 0, 0);
         btnClose.Click += (_, _) => Close();
-        var btnGitHub = NativeUiHelpers.CreateStyledButton("GitHub Page", palette);
+
+        var btnGitHub = NativeUiHelpers.CreateStyledButton("GitHub Page", palette, height: NativeUiHelpers.S(this, 36));
         btnGitHub.Click += (_, _) =>
         {
             try { Process.Start(new ProcessStartInfo { FileName = "https://github.com/Nepimeshi/nepi-deploy", UseShellExecute = true }); } catch { }
         };
-        footer.Controls.AddRange(new Control[] { btnClose, btnGitHub });
-        root.Controls.Add(footer, 0, 4);
+        btnBar.Controls.AddRange(new Control[] { btnClose, btnGitHub });
+        bottomWrap.Controls.Add(_lblFeedback);
+        bottomWrap.Controls.Add(btnBar);
 
-        Controls.Add(root);
-    }
-
-    private static void AddHeaderCell(TableLayoutPanel grid, string text, int col, ThemePalette palette)
-    {
-        grid.Controls.Add(new Label
+        // Top: Title + Intro
+        var topWrap = new Panel { Dock = DockStyle.Top, Height = NativeUiHelpers.S(this, 96) };
+        var lblTitle = new Label
         {
-            Text = text,
-            Font = new Font("Segoe UI", 9f, FontStyle.Bold),
+            Text = "Support Nepi Deploy Development",
+            UseMnemonic = false,
+            Dock = DockStyle.Top,
+            Height = NativeUiHelpers.S(this, 34),
+            Font = new Font("Segoe UI", 13.5f, FontStyle.Bold),
+            ForeColor = palette.TextPrimary
+        };
+        var lblIntro = new Label
+        {
+            Text = "Nepi Deploy is built for PC technicians and IT support workflows. Optional cryptocurrency contributions help maintain catalog adapters, updates, and testing. Always double-check the exact network before sending.",
+            UseMnemonic = false,
             Dock = DockStyle.Fill,
-            TextAlign = ContentAlignment.MiddleLeft,
-            Padding = new Padding(8, 6, 4, 6),
-            BackColor = palette.SurfaceAltBg,
-            ForeColor = palette.TextSecondary
-        }, col, 0);
+            ForeColor = palette.TextSecondary,
+            Padding = new Padding(0, NativeUiHelpers.S(this, 4), 0, NativeUiHelpers.S(this, 8))
+        };
+        topWrap.Controls.Add(lblIntro);
+        topWrap.Controls.Add(lblTitle);
+
+        // Center: Spacious Modern Dark DataGridView with ALL 5 Wallets + Copy Button Column
+        var grid = NativeUiHelpers.CreateModernGrid(palette, readOnly: true);
+        grid.ColumnHeadersHeight = NativeUiHelpers.S(this, 38);
+        grid.RowTemplate.Height = NativeUiHelpers.S(this, 42);
+
+        var colCoin = new DataGridViewTextBoxColumn { Name = "coin", HeaderText = "Asset", FillWeight = 10 };
+        colCoin.DefaultCellStyle.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
+        var colNet = new DataGridViewTextBoxColumn { Name = "net", HeaderText = "Network", FillWeight = 26 };
+        colNet.DefaultCellStyle.ForeColor = palette.TextSecondary;
+        var colAddr = new DataGridViewTextBoxColumn { Name = "addr", HeaderText = "Receiving Address", FillWeight = 50 };
+        colAddr.DefaultCellStyle.Font = new Font("Consolas", 9.2f);
+        var colCopy = new DataGridViewButtonColumn
+        {
+            Name = "copy",
+            HeaderText = "Action",
+            Text = "Copy",
+            UseColumnTextForButtonValue = true,
+            FlatStyle = FlatStyle.Flat,
+            FillWeight = 14
+        };
+        colCopy.DefaultCellStyle.BackColor = palette.SurfaceAltBg;
+        colCopy.DefaultCellStyle.ForeColor = palette.Mint;
+        colCopy.DefaultCellStyle.SelectionBackColor = palette.MintSoftBg;
+        colCopy.DefaultCellStyle.SelectionForeColor = palette.Mint;
+        colCopy.DefaultCellStyle.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
+
+        grid.Columns.AddRange(colCoin, colNet, colAddr, colCopy);
+        foreach (var (coin, net, addr) in SupportWallets)
+        {
+            int idx = grid.Rows.Add(coin, net, addr);
+            grid.Rows[idx].Height = NativeUiHelpers.S(this, 42);
+            grid.Rows[idx].Tag = (coin, net, addr);
+        }
+
+        grid.CellContentClick += (_, e) =>
+        {
+            if (e.RowIndex >= 0 && e.ColumnIndex == 3 && grid.Rows[e.RowIndex].Tag is ValueTuple<string, string, string> w)
+            {
+                Clipboard.SetText(w.Item3);
+                _lblFeedback.Text = $"Copied {w.Item1} ({w.Item2}) address to clipboard!";
+                _lblFeedback.ForeColor = palette.Mint;
+            }
+        };
+
+        // Dock order: Fill first, then Top & Bottom
+        host.Controls.Add(grid);
+        host.Controls.Add(topWrap);
+        host.Controls.Add(bottomWrap);
+        Controls.Add(host);
+
+        AcceptButton = btnClose;
+        CancelButton = btnClose;
     }
 }

@@ -50,12 +50,14 @@ public sealed class MainForm : Form
         }
 
         Text = "Nepi Deploy — Technician Software Library";
-        MinimumSize = new Size(920, 680);
-        Size = new Size(1060, 840);
+        if (AppBrandAssets.AppIcon != null) Icon = AppBrandAssets.AppIcon;
+        AutoScaleMode = AutoScaleMode.Dpi;
+        MinimumSize = new Size(NativeUiHelpers.S(this, 900), NativeUiHelpers.S(this, 660));
+        ClientSize = new Size(NativeUiHelpers.S(this, 1080), NativeUiHelpers.S(this, 820));
         StartPosition = FormStartPosition.CenterScreen;
         Font = new Font("Segoe UI", 9.2f);
 
-        _topBar = new ModernTopBar(_palette) { Dock = DockStyle.Top, Height = 64 };
+        _topBar = new ModernTopBar(_palette) { Dock = DockStyle.Top, Height = NativeUiHelpers.S(this, 68) };
         _topBar.SupportClicked += (_, _) => { using var dlg = new Dialogs.SupportDialog(_palette); dlg.ShowDialog(this); };
 
         BuildLayout();
@@ -111,7 +113,8 @@ public sealed class MainForm : Form
         _tabStrip.Dock = DockStyle.Top;
         _tabStrip.AutoSize = true;
         _tabStrip.WrapContents = true;
-        _tabStrip.Padding = new Padding(24, 0, 24, 6);
+        int padX = NativeUiHelpers.S(this, 24);
+        _tabStrip.Padding = new Padding(padX, 0, padX, NativeUiHelpers.S(this, 6));
 
         for (int i = 0; i < TabTitles.Length; i++)
         {
@@ -122,9 +125,10 @@ public sealed class MainForm : Form
                 UseMnemonic = false,
                 FlatStyle = FlatStyle.Flat,
                 AutoSize = true,
-                Height = 30,
-                Padding = new Padding(12, 0, 12, 0),
-                Margin = new Padding(0, 0, 6, 4),
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Height = NativeUiHelpers.S(this, 32),
+                Padding = new Padding(NativeUiHelpers.S(this, 12), 0, NativeUiHelpers.S(this, 12), 0),
+                Margin = new Padding(0, 0, NativeUiHelpers.S(this, 6), NativeUiHelpers.S(this, 4)),
                 Cursor = Cursors.Hand,
                 Font = new Font("Segoe UI", 8.8f, FontStyle.Bold)
             };
@@ -282,24 +286,46 @@ internal sealed class ModernTopBar : Control
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.Clear(_p.HeaderBg);
 
-        // Isometric Cube Brand Icon Tile (26, 12, 38x38)
-        NativeUiHelpers.DrawCubeBrandIcon(g, new Rectangle(26, 12, 38, 38), _p.SurfaceAltBg, _p.TextPrimary);
+        int s(int px) => NativeUiHelpers.S(this, px);
 
-        using var fBrand = new Font("Segoe UI", 12.2f, FontStyle.Bold);
-        using var fSub = new Font("Segoe UI", 8.8f);
-        using var fPill = new Font("Segoe UI", 8.8f, FontStyle.Bold);
+        int iconSize = s(40);
+        int iconY = (Height - iconSize) / 2;
+        var iconRect = new Rectangle(s(26), iconY, iconSize, iconSize);
+        if (AppBrandAssets.BrandLogo != null)
+        {
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            g.DrawImage(AppBrandAssets.BrandLogo, iconRect);
+        }
+        else
+        {
+            NativeUiHelpers.DrawCubeBrandIcon(g, iconRect, _p.SurfaceAltBg, _p.TextPrimary);
+        }
 
-        TextRenderer.DrawText(g, "NEPI DEPLOY", fBrand, new Point(76, 11), _p.TextPrimary, TextFormatFlags.NoPrefix);
-        TextRenderer.DrawText(g, "Technician software library", fSub, new Point(76, 34), _p.TextSecondary, TextFormatFlags.NoPrefix);
+        using var fBrand = new Font("Segoe UI", 12f, FontStyle.Bold);
+        using var fSub = new Font("Segoe UI", 8.6f);
+        using var fPill = new Font("Segoe UI", 8.6f, FontStyle.Bold);
 
-        // Right-aligned green "USB Connected" capsule pill + Support pill
-        int rx = Width - 26;
-        int pillW = Math.Max(118, TextRenderer.MeasureText(_driveBadgeText, fPill).Width + 24);
-        var rcUsb = new Rectangle(rx - pillW, 17, pillW, 28);
+        int textX = s(26) + iconSize + s(12);
+        var brandSz = TextRenderer.MeasureText("NEPI DEPLOY", fBrand);
+        var subSz = TextRenderer.MeasureText("Technician software library", fSub);
+        int textTop = Math.Max(4, (Height - (brandSz.Height + subSz.Height)) / 2);
+
+        TextRenderer.DrawText(g, "NEPI DEPLOY", fBrand, new Point(textX, textTop), _p.TextPrimary, TextFormatFlags.NoPrefix);
+        TextRenderer.DrawText(g, "Technician software library", fSub, new Point(textX, textTop + brandSz.Height - s(2)), _p.TextSecondary, TextFormatFlags.NoPrefix);
+
+        // Right-aligned pills dynamically measured so zero text ever clips at 125%/150%/175% DPI
+        int pillH = s(30);
+        int pillY = (Height - pillH) / 2;
+        int rx = Width - s(26);
+
+        int pillW = TextRenderer.MeasureText(_driveBadgeText, fPill).Width + s(24);
+        var rcUsb = new Rectangle(rx - pillW, pillY, pillW, pillH);
         NativeUiHelpers.DrawPill(g, rcUsb, _driveBadgeText, fPill, _driveOk ? _p.MintSoftBg : _p.DangerSoftBg, _driveOk ? _p.Mint : _p.Danger);
-        rx -= pillW + 10;
+        rx -= pillW + s(10);
 
-        _rcSupport = new Rectangle(rx - 86, 17, 86, 28);
+        int supW = TextRenderer.MeasureText("Support", fPill).Width + s(24);
+        _rcSupport = new Rectangle(rx - supW, pillY, supW, pillH);
         NativeUiHelpers.DrawPill(g, _rcSupport, "Support", fPill, _p.SurfaceBg, _p.TextSecondary);
     }
 
@@ -311,5 +337,46 @@ internal sealed class ModernTopBar : Control
     protected override void OnMouseClick(MouseEventArgs e)
     {
         if (_rcSupport.Contains(e.Location)) SupportClicked?.Invoke(this, EventArgs.Empty);
+    }
+}
+
+internal static class AppBrandAssets
+{
+    public static Icon? AppIcon { get; } = LoadEmbeddedIcon();
+    public static Image? BrandLogo { get; } = LoadEmbeddedLogo();
+
+    private static Icon? LoadEmbeddedIcon()
+    {
+        try
+        {
+            using var s = typeof(AppBrandAssets).Assembly.GetManifestResourceStream("NepiDeploy.Assets.NepiDeploy.ico");
+            if (s != null) return new Icon(s);
+        }
+        catch { }
+
+        try
+        {
+            var exe = Environment.ProcessPath;
+            if (!string.IsNullOrWhiteSpace(exe) && File.Exists(exe))
+                return Icon.ExtractAssociatedIcon(exe);
+        }
+        catch { }
+
+        return null;
+    }
+
+    private static Image? LoadEmbeddedLogo()
+    {
+        try
+        {
+            using var s = typeof(AppBrandAssets).Assembly.GetManifestResourceStream("NepiDeploy.Assets.NepiDeploy.png");
+            if (s == null) return null;
+            using var tmp = Image.FromStream(s);
+            return new Bitmap(tmp);
+        }
+        catch
+        {
+            return null;
+        }
     }
 }

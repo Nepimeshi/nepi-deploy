@@ -15,6 +15,8 @@ public sealed class ResolvedDownloadAsset
     public string? Changelog { get; set; }
     public string? OfficialManualPageUrl { get; set; }
     public string? GuidanceMessage { get; set; }
+    public string? CustomUserAgent { get; set; }
+    public string? RefererUrl { get; set; }
 }
 
 public interface ISourceAdapter

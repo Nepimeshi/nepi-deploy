@@ -36,6 +36,19 @@ internal static class Program
             form.Size = form.MinimumSize;
             form.NavigateForSmokeTest(0); // Unified Software Library at minimum width
             Application.DoEvents();
+
+            // Verify SupportDialog and PreInstallSummaryDialog open cleanly without clipping or exceptions
+            var palette = Theme.ThemePalette.For(services.Settings.Theme);
+            using (var sup = new Dialogs.SupportDialog(palette)) { sup.Show(); Application.DoEvents(); sup.Close(); }
+            var samplePkg = services.Catalog.GetAll().First();
+            var sampleRec = new Core.Models.DownloadedPackageRecord { PackageId = samplePkg.Id, PackageName = samplePkg.Name, Version = "1.0" };
+            using (var pre = new Dialogs.PreInstallSummaryDialog(new() { (samplePkg, sampleRec) }, new(), palette))
+            {
+                pre.Show();
+                Application.DoEvents();
+                pre.Close();
+            }
+
             var memAfterAllViews = MemoryProfileManager.Evaluate(services.Settings.PerformanceProfile);
 
             MemoryProfileManager.TrimMemory(compactLoh: false);

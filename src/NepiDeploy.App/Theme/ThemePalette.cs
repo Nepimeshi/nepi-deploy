@@ -104,6 +104,20 @@ public static class NativeUiHelpers
     [DllImport("dwmapi.dll", PreserveSig = true)]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
+    public static int S(Control c, int px96)
+    {
+        double scale = Math.Max(1.0, (c?.DeviceDpi ?? 96) / 96.0);
+        return (int)Math.Round(px96 * scale);
+    }
+
+    public static int MeasureWrappedHeight(string text, Font font, int widthPx, int extraPad = 8)
+    {
+        if (string.IsNullOrEmpty(text) || widthPx <= 20) return font.Height + extraPad;
+        var sz = TextRenderer.MeasureText(text, font, new Size(widthPx, int.MaxValue),
+            TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.TextBoxControl);
+        return sz.Height + extraPad;
+    }
+
     public static void ApplyDarkTitleBar(Form form, bool dark)
     {
         try
@@ -213,8 +227,9 @@ public static class NativeUiHelpers
             FlatStyle = FlatStyle.Flat,
             Height = height,
             AutoSize = width <= 0,
-            MinimumSize = width > 0 ? new Size(width, height) : new Size(88, height),
-            Padding = new Padding(12, 0, 12, 0),
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            MinimumSize = width > 0 ? new Size(width, height) : new Size(92, height),
+            Padding = new Padding(14, 0, 14, 0),
             Cursor = Cursors.Hand,
             Font = new Font("Segoe UI", 9f, primary ? FontStyle.Bold : FontStyle.Regular),
             Tag = danger ? "btn-danger" : (primary ? "btn-primary" : "btn-secondary")

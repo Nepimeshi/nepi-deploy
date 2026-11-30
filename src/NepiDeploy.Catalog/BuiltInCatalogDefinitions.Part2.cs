@@ -175,12 +175,13 @@ public static partial class BuiltInCatalogDefinitions
                 OfficialPageUrl = "https://getsharex.com/",
                 GitHubOwner = "ShareX",
                 GitHubRepo = "ShareX",
-                GitHubAssetPattern = @"^ShareX-.*-setup\.exe$"
+                GitHubAssetPattern = @"^ShareX-.*-setup.*\.exe$",
+                GitHubChecksumPattern = @"sha256|checksum"
             },
             Variants = new()
             {
-                new PackageVariant { VariantId = "x64", DisplayLabel = "Setup EXE (x64)", Architecture = ArchitectureType.X64, GitHubAssetPatternOverride = @"^ShareX-.*-setup\.exe$" },
-                new PackageVariant { VariantId = "portable", DisplayLabel = "Portable ZIP", Architecture = ArchitectureType.X64, GitHubAssetPatternOverride = @"^ShareX-.*-portable\.zip$" }
+                new PackageVariant { VariantId = "x64", DisplayLabel = "Setup x64 EXE", Architecture = ArchitectureType.X64, GitHubAssetPatternOverride = @"^ShareX-.*-setup.*\.exe$" },
+                new PackageVariant { VariantId = "portable-x64", DisplayLabel = "Portable x64 ZIP", Architecture = ArchitectureType.X64, GitHubAssetPatternOverride = @"^ShareX-.*-portable.*\.zip$" }
             },
             InstallCommand = new InstallCommandSpec { SilentArgs = "/VERYSILENT /NORESTART", RequiresElevation = true, PortableEntryExecutable = "ShareX.exe" },
             License = new LicenseInfo
@@ -281,12 +282,12 @@ public static partial class BuiltInCatalogDefinitions
             PackageType = PackageType.ExeInstaller,
             Source = new SourceSpec
             {
-                Adapter = "DirectUrl",
+                Adapter = "WingetManifest",
                 OfficialPageUrl = "https://www.internetdownloadmanager.com/",
-                DirectDownloadUrl = "https://download.internetdownloadmanager.com/idman642build25.exe",
-                ImportGuidance = "Downloads the official Tonec installer or import a newer official installer from internetdownloadmanager.com. Never use cracks or patches."
+                AdapterParameter = "manifests/t/Tonec/InternetDownloadManager",
+                ImportGuidance = "Automatically resolves the latest official Tonec IDM installer with SHA-256 verification. Never use cracks or patches."
             },
-            Variants = new() { new PackageVariant { VariantId = "x86-x64", DisplayLabel = "Official Windows Installer", Architecture = ArchitectureType.Any, ExpectedFileName = "idman_setup.exe" } },
+            Variants = new() { new PackageVariant { VariantId = "x86-x64", DisplayLabel = "Official Windows Installer", Architecture = ArchitectureType.Any } },
             ExpectedSignaturePublisher = "Tonec",
             RequiresOnlineActivation = true,
             ActivationRequirements = "30-day trial; requires valid commercial license registration for ongoing use.",

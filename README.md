@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/icon.png" alt="Nepi Deploy Icon" width="112" height="112" />
+</p>
+
 # Nepi Deploy
 
 **Unified Portable Offline Software Library & PC Technician Toolkit for Windows**
@@ -59,7 +63,7 @@ Get-FileHash .\NepiDeploy.exe -Algorithm SHA256
 2. **Download What You Need (when online):**
    - Click any amber **`Download`** pill on a package row, click **`Get Missing`** on a category card, or select packages and click **`Download Selected`**.
    - Watch live blue progress bars, MB/GB progress, speed, and ETA directly under each package row; pause/resume/cancel inline.
-   - For vendor-gated packages (NVIDIA/AMD/Intel drivers, Adobe Reader Enterprise, HWiNFO Portable, legacy Office), click **`Details`** → **`Official Website`** to obtain the official offline installer, then click **`Import Local File`** to verify and store it.
+   - For vendor-gated or legacy EOL packages (NVIDIA/AMD/Intel GPU driver pickers, commercial 3DMark, End-of-Support Office 2013/2016), click **`Details`** → **`Official Website`** to obtain the official offline installer, then click **`Import Local File`** to verify and store it. All other **67 packages** support one-click automated official downloading directly inside Nepi Deploy.
    - *(Optional)* Click **`Office ODT`** to generate an official Microsoft Office `configuration.xml` and pull the complete offline Office source (`Office 2024 / LTSC`, `2021`, `Microsoft 365`, `Project`, `Visio`) directly onto your USB drive.
 3. **Deploy on Customer PCs (online or completely offline):**
    - Connect your USB drive to the customer's Windows 10/11 PC and launch `NepiDeploy.exe` (click **`Run as Admin`** when deploying system-wide software or drivers).

@@ -527,20 +527,21 @@ public static partial class BuiltInCatalogDefinitions
             Name = "Adobe Acrobat Reader DC (Offline)",
             Publisher = "Adobe Inc.",
             Version = "Continuous Track",
-            Description = "Official Adobe Acrobat Reader offline installer package (download via official distribution portal or import enterprise MSI).",
+            Description = "Official Adobe Acrobat Reader DC full offline MUI installer resolved via Microsoft winget-pkgs from Adobe's official CDN (ardownload3.adobe.com) with authoritative SHA-256 verification.",
             Category = PackageCategory.PDF,
             PackageType = PackageType.ExeInstaller,
             Source = new SourceSpec
             {
-                Adapter = "OfficialWebManual",
+                Adapter = "WingetManifest",
                 OfficialPageUrl = "https://www.adobe.com/devnet-docs/acrobatetk/tools/ReleaseNotes/",
-                ImportGuidance = "Download the full offline Acrobat Reader installer from Adobe Enterprise Distribution (get.adobe.com/reader/enterprise) and import it here so no stub downloader is used offline."
+                AdapterParameter = "manifests/a/Adobe/Acrobat/Reader/64-bit",
+                ImportGuidance = "Automatically fetches the full offline Adobe Acrobat Reader installer from Adobe's CDN with SHA-256 verification. Manual import also remains available."
             },
             AvailableLanguages = new() { "en-US", "Multi" },
             Variants = new()
             {
-                new PackageVariant { VariantId = "x64", DisplayLabel = "64-bit Offline Installer", Architecture = ArchitectureType.X64 },
-                new PackageVariant { VariantId = "x86", DisplayLabel = "32-bit Offline Installer", Architecture = ArchitectureType.X86 }
+                new PackageVariant { VariantId = "x64", DisplayLabel = "64-bit Offline MUI Installer", Architecture = ArchitectureType.X64, DownloadUrlOverride = "manifests/a/Adobe/Acrobat/Reader/64-bit" },
+                new PackageVariant { VariantId = "x86", DisplayLabel = "32-bit Offline MUI Installer", Architecture = ArchitectureType.X86, DownloadUrlOverride = "manifests/a/Adobe/Acrobat/Reader/32-bit" }
             },
             ExpectedSignaturePublisher = "Adobe Inc.",
             InstallCommand = new InstallCommandSpec { SilentArgs = "/sAll /rs /rps /msi EULA_ACCEPT=YES", RequiresElevation = true },

@@ -14,15 +14,18 @@ using NepiDeploy.Hardware;
 using NepiDeploy.Install;
 using NepiDeploy.Reporting;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace NepiDeploy.Tests;
 
 public sealed class NepiDeployTests : IDisposable
 {
     private readonly string _tempRoot;
+    private readonly ITestOutputHelper _output;
 
-    public NepiDeployTests()
+    public NepiDeployTests(ITestOutputHelper output)
     {
+        _output = output;
         _tempRoot = Path.Combine(Path.GetTempPath(), "NepiDeployTest_" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_tempRoot);
     }
@@ -404,6 +407,259 @@ public sealed class NepiDeployTests : IDisposable
         var overlaps = CategoryOverlapDetector.FindAllCategoryOverlaps(new[] { office2024, office2021, adobe, sumatra });
         Assert.Equal(2, overlaps.Count);
         Assert.All(overlaps, o => Assert.True(o.IsHighConflictRisk));
+    }
+
+    [Fact]
+    public async Task DownloadManager_RejectsHtmlErrorPages_AndPreservesBinaryIntegrity()
+    {
+        var htmlBytes = Encoding.UTF8.GetBytes("<!DOCTYPE html><html><head><title>404</title></head><body>Not found</body></html>");
+        var storage = new PortableStorageManager(_tempRoot);
+        storage.EnsureDirectoryStructure();
+        var catalog = new CatalogRepository(storage);
+        var logger = new PortableFileLogger(storage.LogsDirectory);
+        var settings = new AppSettings { Mode = OperatingMode.PrepareAndDownload, VerifyAuthenticodeSignatures = false };
+
+        var manifest = new PackageManifest
+        {
+            Id = "html-trap-pkg",
+            Name = "HTML Trap Test",
+            Publisher = "Test",
+            Version = "1.0",
+            Category = PackageCategory.Utilities,
+            PackageType = PackageType.ExeInstaller,
+            ExpectAuthenticodeSignature = false,
+            Source = new SourceSpec { Adapter = "DirectUrl", DirectDownloadUrl = "https://official.example/fake-setup.exe" },
+            Variants = new() { new PackageVariant { VariantId = "x64", Architecture = ArchitectureType.X64, ExpectedFileName = "fake-setup.exe" } }
+        };
+        catalog.SaveManifest(manifest);
+
+        var handler = new HtmlTrapMockHandler(htmlBytes);
+        using var dm = new DownloadManagerService(storage, catalog, logger, () => settings, handler);
+
+        var tcs = new TaskCompletionSource<DownloadQueueItem>();
+        dm.ItemUpdated += (_, item) =>
+        {
+            if (item.Status is DownloadStatus.Completed or DownloadStatus.Failed)
+                tcs.TrySetResult(item);
+        };
+
+        dm.EnqueueDownload(manifest, manifest.Variants[0]);
+        var finalItem = await tcs.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(DownloadStatus.Failed, finalItem.Status);
+        Assert.Contains("HTML", finalItem.ErrorMessage ?? "", StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(storage.LoadDownloadedLibrary());
+    }
+
+    [Fact]
+    public void CatalogRepository_UpgradesStaleBuiltInManifests_WhilePreservingCustomUserManifests()
+    {
+        var storage = new PortableStorageManager(_tempRoot);
+        storage.EnsureDirectoryStructure();
+
+        // Simulate an older portable install with stale broken CrystalDiskInfo JSON + a custom user JSON
+        File.WriteAllText(Path.Combine(storage.CatalogDirectory, "crystaldiskinfo.json"),
+            """{"Id":"crystaldiskinfo","Name":"Old CDI","Source":{"Adapter":"GitHubRelease","GitHubOwner":"hiyohiyo","GitHubRepo":"CrystalDiskInfo"}}""");
+        File.WriteAllText(Path.Combine(storage.CatalogDirectory, "custom-user-tool.json"),
+            """{"Id":"custom-user-tool","Name":"My Custom Tool","Category":"Utilities","PackageType":"PortableExe","Source":{"Adapter":"DirectUrl","DirectDownloadUrl":"https://example.com/tool.exe"}}""");
+
+        var catalog = new CatalogRepository(storage);
+        var cdi = catalog.GetById("crystaldiskinfo")!;
+        var custom = catalog.GetById("custom-user-tool");
+
+        Assert.Equal("CrystalMarkOfficial", cdi.Source.Adapter);
+        Assert.Equal(2, cdi.Variants.Count);
+        Assert.NotNull(custom);
+        Assert.Equal("My Custom Tool", custom!.Name);
+    }
+
+    [Fact]
+    public async Task LiveAudit_AllAutomatedCatalogPackages_ResolveAndPassHeaderValidation()
+    {
+        if (!string.Equals(Environment.GetEnvironmentVariable("NEPI_RUN_LIVE_AUDIT"), "1", StringComparison.Ordinal))
+            return;
+
+        var storage = new PortableStorageManager(_tempRoot);
+        storage.EnsureDirectoryStructure();
+        var catalog = new CatalogRepository(storage);
+        var logger = new PortableFileLogger(storage.LogsDirectory);
+        var settings = new AppSettings { Mode = OperatingMode.PrepareAndDownload };
+        using var dm = new DownloadManagerService(storage, catalog, logger, () => settings);
+
+        var all = catalog.GetAll();
+        var failures = new List<string>();
+        int autoChecked = 0;
+        int manualCount = 0;
+
+        foreach (var manifest in all)
+        {
+            bool isManual = manifest.Source.Adapter is "OfficialWebManual" or "NvidiaDriver" or "AmdDriver" or "IntelDriver" || manifest.Source.ImportOnly;
+            if (isManual)
+            {
+                manualCount++;
+                _output.WriteLine($"[MANUAL] {manifest.Id,-28} | {manifest.Source.Adapter,-18} | {manifest.Source.ImportGuidance}");
+                continue;
+            }
+
+            // Check default variant, plus secondary variants for key multi-variant packages
+            var variantsToCheck = manifest.Id is "sharex" or "crystaldiskinfo" or "crystaldiskmark" or "furmark" or "memtest86" or "cpu-z" or "hwmonitor" or "hwinfo64"
+                ? manifest.Variants
+                : new List<PackageVariant> { manifest.GetDefaultVariant(ArchitectureType.X64) };
+
+            foreach (var variant in variantsToCheck)
+            {
+                autoChecked++;
+                try
+                {
+                    using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+                    var resolved = await dm.CheckLatestReleaseOnlineAsync(manifest, variant, "en-US", cts.Token);
+                    if (!resolved.CanAutoDownload || string.IsNullOrWhiteSpace(resolved.DownloadUrl))
+                    {
+                        var msg = $"[FAIL-RESOLVE] {manifest.Id} ({variant.VariantId}) via {manifest.Source.Adapter}: {resolved.GuidanceMessage}";
+                        failures.Add(msg);
+                        _output.WriteLine(msg);
+                        continue;
+                    }
+
+                    var hdr = await dm.ValidateResolvedAssetHeadersAsync(resolved, cts.Token);
+                    if (!hdr.Ok)
+                    {
+                        var msg = $"[FAIL-HEADER] {manifest.Id} ({variant.VariantId}) via {manifest.Source.Adapter} -> {resolved.DownloadUrl}: {hdr.Message}";
+                        failures.Add(msg);
+                        _output.WriteLine(msg);
+                        continue;
+                    }
+
+                    var sizeStr = hdr.ContentLength.HasValue ? PackageMetadataHelpers.FormatBytes(hdr.ContentLength.Value) : "chunked";
+                    var shaTag = string.IsNullOrWhiteSpace(resolved.AuthoritativeSha256) ? "no-sha" : "SHA256";
+                    _output.WriteLine($"[OK]     {manifest.Id,-28} ({variant.VariantId,-13}) | {manifest.Source.Adapter,-22} | v={resolved.Version,-16} | {sizeStr,-10} | {shaTag,-6} | {resolved.FileName}");
+                }
+                catch (Exception ex)
+                {
+                    var msg = $"[FAIL-EX] {manifest.Id} ({variant.VariantId}) via {manifest.Source.Adapter}: {ex.Message}";
+                    failures.Add(msg);
+                    _output.WriteLine(msg);
+                }
+            }
+        }
+
+        _output.WriteLine($"SUMMARY: {autoChecked} automated package/variant checks, {manualCount} manual-only vendor portals, {failures.Count} failures.");
+        Assert.True(failures.Count == 0, "Catalog download integration failures:\n" + string.Join("\n", failures));
+    }
+
+    [Fact]
+    public async Task LiveDownloadE2E_FixedPackages_DownloadVerifyAndPersistAcrossRestart()
+    {
+        if (!string.Equals(Environment.GetEnvironmentVariable("NEPI_RUN_LIVE_E2E"), "1", StringComparison.Ordinal))
+            return;
+
+        var storage = new PortableStorageManager(_tempRoot);
+        storage.EnsureDirectoryStructure();
+        var catalog = new CatalogRepository(storage);
+        var logger = new PortableFileLogger(storage.LogsDirectory);
+        var settings = new AppSettings
+        {
+            Mode = OperatingMode.PrepareAndDownload,
+            VerifySha256WhenAvailable = true,
+            VerifyAuthenticodeSignatures = true,
+            MaxConcurrentDownloads = 2
+        };
+
+        // End-to-end real download tests for all 6 user-flagged packages + Memtest86+ + DDU + CPU-Z
+        var targets = new (string Id, string VariantId)[]
+        {
+            ("crystaldiskinfo", "portable"),
+            ("crystaldiskmark", "portable"),
+            ("gpu-z", "portable"),
+            ("furmark", "portable-x64"),
+            ("memtest86", "uefi-usb"),
+            ("memtest86-plus", "iso-x64"),
+            ("cpu-z", "portable"),
+            ("ddu", "portable"),
+            ("sharex", "x64")
+        };
+
+        using (var dm = new DownloadManagerService(storage, catalog, logger, () => settings))
+        {
+            foreach (var (pkgId, variantId) in targets)
+            {
+                var manifest = catalog.GetById(pkgId)!;
+                var variant = manifest.Variants.First(v => v.VariantId.Equals(variantId, StringComparison.OrdinalIgnoreCase));
+
+                var tcs = new TaskCompletionSource<DownloadQueueItem>(TaskCreationOptions.RunContinuationsAsynchronously);
+                void OnUpdate(object? s, DownloadQueueItem item)
+                {
+                    if (item.PackageId.Equals(pkgId, StringComparison.OrdinalIgnoreCase) &&
+                        item.Status is DownloadStatus.Completed or DownloadStatus.Failed)
+                    {
+                        tcs.TrySetResult(item);
+                    }
+                }
+
+                dm.ItemUpdated += OnUpdate;
+                try
+                {
+                    dm.EnqueueDownload(manifest, variant, "en-US");
+                    var finished = await tcs.Task.WaitAsync(TimeSpan.FromMinutes(4));
+                    Assert.True(finished.Status == DownloadStatus.Completed,
+                        $"E2E download failed for {pkgId} ({variantId}): {finished.ErrorMessage}");
+                    Assert.NotNull(finished.CompletedRecord);
+
+                    var rec = finished.CompletedRecord!;
+                    var fullPath = storage.ResolveRelativePath(rec.RelativePath);
+                    Assert.True(File.Exists(fullPath), $"Downloaded file missing on disk: {fullPath}");
+                    Assert.True(rec.FileSizeBytes > 50_000, $"Unexpectedly small package for {pkgId}: {rec.FileSizeBytes} B");
+                    Assert.Equal(64, rec.Sha256.Length);
+
+                    // GPU-Z and DDU have authoritative SHA-256 hashes — confirm strict match!
+                    if (pkgId is "gpu-z" or "ddu")
+                    {
+                        Assert.True(rec.Sha256MatchedAuthoritative, $"{pkgId} must pass authoritative SHA-256 verification.");
+                    }
+
+                    // Signed EXEs must validate Authenticode
+                    if (pkgId is "gpu-z" or "sharex")
+                    {
+                        Assert.NotEqual(SignatureStatus.InvalidOrTampered, rec.SignatureStatus);
+                    }
+
+                    _output.WriteLine($"[E2E OK] {pkgId,-18} | v={rec.Version,-12} | {rec.FileName,-34} | {PackageMetadataHelpers.FormatBytes(rec.FileSizeBytes),-10} | SHA256Match={rec.Sha256MatchedAuthoritative,-5} | Sig={rec.SignatureStatus} ({rec.SignerSubject})");
+                }
+                finally
+                {
+                    dm.ItemUpdated -= OnUpdate;
+                }
+            }
+        }
+
+        // Verify persistence after restarting Nepi Deploy (fresh PortableStorageManager instance)
+        var restartedStorage = new PortableStorageManager(_tempRoot);
+        var reloaded = restartedStorage.LoadDownloadedLibrary();
+        Assert.Equal(targets.Length, reloaded.Count);
+        foreach (var (pkgId, _) in targets)
+        {
+            var found = reloaded.FirstOrDefault(r => r.PackageId.Equals(pkgId, StringComparison.OrdinalIgnoreCase));
+            Assert.NotNull(found);
+            Assert.True(File.Exists(restartedStorage.ResolveRelativePath(found!.RelativePath)));
+        }
+        _output.WriteLine($"[RESTART OK] All {reloaded.Count}/{targets.Length} downloaded packages recognized cleanly after simulated restart.");
+    }
+
+    private sealed class HtmlTrapMockHandler : HttpMessageHandler
+    {
+        private readonly byte[] _html;
+        public HtmlTrapMockHandler(byte[] html) => _html = html;
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var resp = new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(_html)
+            };
+            resp.Content.Headers.ContentType = new MediaTypeHeaderValue("text/html");
+            resp.Content.Headers.ContentLength = _html.Length;
+            return Task.FromResult(resp);
+        }
     }
 
     private sealed class RangeMockHttpHandler : HttpMessageHandler

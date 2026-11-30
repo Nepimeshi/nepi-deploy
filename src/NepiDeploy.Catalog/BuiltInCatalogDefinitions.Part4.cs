@@ -182,16 +182,17 @@ public static partial class BuiltInCatalogDefinitions
             Version = "Latest",
             Description = "GPU monitoring, OSD telemetry, and fan-curve utility. Nepi Deploy never applies automatic overclocking or voltage changes.",
             Category = PackageCategory.GPUTuning,
-            PackageType = PackageType.ExeInstaller,
+            PackageType = PackageType.PortableZip,
             Source = new SourceSpec
             {
-                Adapter = "OfficialWebManual",
+                Adapter = "WingetManifest",
                 OfficialPageUrl = "https://www.msi.com/Landing/afterburner/graphics-cards",
-                ImportGuidance = "Download official MSI Afterburner ZIP from msi.com/Landing/afterburner/graphics-cards and import."
+                AdapterParameter = "manifests/g/Guru3D/Afterburner",
+                ImportGuidance = "Automatically fetches official Guru3D/MSI Afterburner ZIP with SHA-256 verification. Manual import also remains available."
             },
-            Variants = new() { new PackageVariant { VariantId = "x86-x64", DisplayLabel = "Official Installer", Architecture = ArchitectureType.Any } },
+            Variants = new() { new PackageVariant { VariantId = "x86-x64", DisplayLabel = "Official Installer ZIP", Architecture = ArchitectureType.Any } },
             ExpectedSignaturePublisher = "Micro-Star",
-            InstallCommand = new InstallCommandSpec { SilentArgs = "/S", SupportsSilentInstall = true, RequiresElevation = true },
+            InstallCommand = new InstallCommandSpec { SilentArgs = "/S", SupportsSilentInstall = true, RequiresElevation = true, PortableEntryExecutable = "MSIAfterburnerSetup*.exe" },
             License = new LicenseInfo
             {
                 LicenseType = "Freeware",
@@ -220,11 +221,12 @@ public static partial class BuiltInCatalogDefinitions
                 "4. Create a System Restore Point beforehand.\n\nConfirm you understand and wish to launch DDU manually.",
             Source = new SourceSpec
             {
-                Adapter = "OfficialWebManual",
+                Adapter = "WingetManifest",
                 OfficialPageUrl = "https://www.wagnardsoft.com/",
-                ImportGuidance = "Download the official DDU self-extracting archive from wagnardsoft.com and import into Nepi Deploy."
+                AdapterParameter = "manifests/w/Wagnardsoft/DisplayDriverUninstaller",
+                ImportGuidance = "Automatically fetches the latest official Wagnardsoft DDU package with SHA-256 verification. Manual import remains available."
             },
-            Variants = new() { new PackageVariant { VariantId = "portable", DisplayLabel = "Portable Package", Architecture = ArchitectureType.Any } },
+            Variants = new() { new PackageVariant { VariantId = "portable", DisplayLabel = "Official Wagnardsoft Package", Architecture = ArchitectureType.Any } },
             InstallCommand = new InstallCommandSpec { RequiresElevation = true, PortableEntryExecutable = "Display Driver Uninstaller.exe" },
             License = new LicenseInfo
             {
@@ -251,9 +253,10 @@ public static partial class BuiltInCatalogDefinitions
             SafetyWarningMessage = "Network Discovery Notice: Only scan networks where you have explicit authorization from the school or organization IT administrator.",
             Source = new SourceSpec
             {
-                Adapter = "OfficialWebManual",
+                Adapter = "RegexOfficialPage",
                 OfficialPageUrl = "https://www.advanced-ip-scanner.com/",
-                ImportGuidance = "Download official installer/portable EXE from advanced-ip-scanner.com and import."
+                AdapterParameter = @"https://www.advanced-ip-scanner.com/||(?<url>https?://download\.advanced-ip-scanner\.com/download/files/Advanced_IP_Scanner_(?<ver>[\d\.]+)\.exe)||https://download.advanced-ip-scanner.com/download/files/Advanced_IP_Scanner_2.5.4594.1.exe",
+                ImportGuidance = "Automatically fetches the official Famatech Advanced IP Scanner executable. Manual import remains available."
             },
             Variants = new() { new PackageVariant { VariantId = "any", DisplayLabel = "Installer / Portable Runner", Architecture = ArchitectureType.Any } },
             ExpectedSignaturePublisher = "Famatech",
@@ -315,9 +318,10 @@ public static partial class BuiltInCatalogDefinitions
             SafetyWarningMessage = "Packet capture must only be performed with explicit network administrator authorization.",
             Source = new SourceSpec
             {
-                Adapter = "OfficialWebManual",
+                Adapter = "RegexOfficialPage",
                 OfficialPageUrl = "https://www.wireshark.org/download.html",
-                ImportGuidance = "Download the official Wireshark x64 or PortableApps package from wireshark.org/download.html and import."
+                AdapterParameter = @"https://www.wireshark.org/download.html||(?<url>https?://[^\s""'<>]+/win64/Wireshark-(?<ver>[\d\.]+)-x64\.exe)",
+                ImportGuidance = "Automatically fetches the latest official Wireshark x64 installer from wireshark.org. Manual import remains available."
             },
             Variants = new() { new PackageVariant { VariantId = "x64", DisplayLabel = "64-bit Installer", Architecture = ArchitectureType.X64 } },
             ExpectedSignaturePublisher = "Wireshark Foundation",
@@ -346,9 +350,10 @@ public static partial class BuiltInCatalogDefinitions
             SafetyWarningMessage = "Only run Nmap scans on networks where you have explicit written authorization.",
             Source = new SourceSpec
             {
-                Adapter = "OfficialWebManual",
+                Adapter = "RegexOfficialPage",
                 OfficialPageUrl = "https://nmap.org/download.html",
-                ImportGuidance = "Download official Nmap Windows setup from nmap.org/download.html and import."
+                AdapterParameter = @"https://nmap.org/download.html||(?<url>https?://nmap\.org/dist/nmap-(?<ver>[\d\.]+)-setup\.exe)",
+                ImportGuidance = "Automatically fetches the latest official Nmap Windows setup from nmap.org/dist/. Manual import remains available."
             },
             Variants = new() { new PackageVariant { VariantId = "x64", DisplayLabel = "Windows Setup EXE", Architecture = ArchitectureType.X64 } },
             ExpectedSignaturePublisher = "Insecure.Com",
@@ -595,11 +600,16 @@ public static partial class BuiltInCatalogDefinitions
             PackageType = PackageType.PortableZip,
             Source = new SourceSpec
             {
-                Adapter = "OfficialWebManual",
+                Adapter = "DirectUrl",
                 OfficialPageUrl = "https://www.anyburn.com/download.php",
-                ImportGuidance = "Download official AnyBurn Portable ZIP from anyburn.com/download.php and import."
+                DirectDownloadUrl = "https://www.anyburn.com/anyburn.zip",
+                AdapterParameter = "browser-ua"
             },
-            Variants = new() { new PackageVariant { VariantId = "portable-x64", DisplayLabel = "64-bit Portable ZIP", Architecture = ArchitectureType.X64 } },
+            Variants = new()
+            {
+                new PackageVariant { VariantId = "portable-x64", DisplayLabel = "Portable ZIP (x64/x86)", Architecture = ArchitectureType.X64, DownloadUrlOverride = "https://www.anyburn.com/anyburn.zip", ExpectedFileName = "anyburn.zip" },
+                new PackageVariant { VariantId = "installer", DisplayLabel = "Setup Installer EXE", Architecture = ArchitectureType.Any, DownloadUrlOverride = "https://www.anyburn.com/anyburn_setup.exe", ExpectedFileName = "anyburn_setup.exe" }
+            },
             InstallCommand = new InstallCommandSpec { RequiresElevation = false, PortableEntryExecutable = "AnyBurn.exe" },
             License = new LicenseInfo
             {
@@ -621,9 +631,9 @@ public static partial class BuiltInCatalogDefinitions
             PackageType = PackageType.ExeInstaller,
             Source = new SourceSpec
             {
-                Adapter = "OfficialWebManual",
+                Adapter = "RegexOfficialPage",
                 OfficialPageUrl = "https://www.poweriso.com/download.php",
-                ImportGuidance = "Download official PowerISO installer from poweriso.com/download.php and import."
+                AdapterParameter = @"https://www.poweriso.com/download.php||href=""(?<url>(?:https?://www\.poweriso\.com/)?PowerISO(?<ver>\d+)-x64\.exe)""||https://www.poweriso.com/PowerISO9-x64.exe"
             },
             Variants = new() { new PackageVariant { VariantId = "x64", DisplayLabel = "64-bit Installer", Architecture = ArchitectureType.X64 } },
             InstallCommand = new InstallCommandSpec { SilentArgs = "/S", RequiresElevation = true },
@@ -762,11 +772,12 @@ public static partial class BuiltInCatalogDefinitions
             PackageType = PackageType.PortableZip,
             Source = new SourceSpec
             {
-                Adapter = "OfficialWebManual",
+                Adapter = "DirectUrl",
                 OfficialPageUrl = "https://www.revouninstaller.com/revo-uninstaller-free-download/",
-                ImportGuidance = "Download official Revo Uninstaller Free/Pro Portable ZIP from revouninstaller.com and import."
+                DirectDownloadUrl = "https://download.revouninstaller.com/download/RevoUninstaller_Portable.zip",
+                AdapterParameter = "browser-ua"
             },
-            Variants = new() { new PackageVariant { VariantId = "portable", DisplayLabel = "Portable ZIP", Architecture = ArchitectureType.Any } },
+            Variants = new() { new PackageVariant { VariantId = "portable", DisplayLabel = "Portable ZIP (Free)", Architecture = ArchitectureType.Any, ExpectedFileName = "RevoUninstaller_Portable.zip" } },
             InstallCommand = new InstallCommandSpec { RequiresElevation = true, PortableEntryExecutable = "RevoUPort.exe" },
             License = new LicenseInfo
             {
@@ -791,9 +802,9 @@ public static partial class BuiltInCatalogDefinitions
             DiagnosticSubcategory = "Storage",
             Source = new SourceSpec
             {
-                Adapter = "OfficialWebManual",
+                Adapter = "RegexOfficialPage",
                 OfficialPageUrl = "https://www.diskanalyzer.com/download",
-                ImportGuidance = "Download official WizTree Portable ZIP from diskanalyzer.com/download and import."
+                AdapterParameter = @"https://www.diskanalyzer.com/download||href=""(?<url>(?:https?://www\.diskanalyzer\.com/)?/?files/wiztree_(?<ver>[\d_]+)_portable\.zip)"""
             },
             Variants = new() { new PackageVariant { VariantId = "portable", DisplayLabel = "Portable ZIP", Architecture = ArchitectureType.Any } },
             InstallCommand = new InstallCommandSpec { RequiresElevation = true, PortableEntryExecutable = "WizTree64.exe" },
@@ -820,11 +831,12 @@ public static partial class BuiltInCatalogDefinitions
             DiagnosticSubcategory = "Storage",
             Source = new SourceSpec
             {
-                Adapter = "OfficialWebManual",
+                Adapter = "DirectUrl",
                 OfficialPageUrl = "https://www.jam-software.com/treesize_free",
-                ImportGuidance = "Download official TreeSize Free Portable ZIP from jam-software.com/treesize_free and import."
+                DirectDownloadUrl = "https://downloads.jam-software.de/treesize_free/TreeSizeFree-Portable.zip",
+                AdapterParameter = "browser-ua"
             },
-            Variants = new() { new PackageVariant { VariantId = "portable", DisplayLabel = "Portable ZIP", Architecture = ArchitectureType.X64 } },
+            Variants = new() { new PackageVariant { VariantId = "portable", DisplayLabel = "Portable ZIP", Architecture = ArchitectureType.X64, ExpectedFileName = "TreeSizeFree-Portable.zip" } },
             InstallCommand = new InstallCommandSpec { RequiresElevation = true, PortableEntryExecutable = "TreeSizeFree.exe" },
             License = new LicenseInfo
             {
